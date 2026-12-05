@@ -421,48 +421,47 @@ pub fn scan_folder_cmd(state: State<'_, AppState>, folder_path: String) -> Resul
     })
 }
 
-#[tauri::command]
-pub fn get_playlist_tracks(
-    state: State<'_, AppState>,
-    kind: String,
+fn resolve_playlist_tracks(
+    conn: &rusqlite::Connection,
+    kind: &str,
     limit: Option<usize>,
-) -> Result<Vec<FrontendTrack>, String> {
-    let conn = state.db.get().map_err(|e| e.to_string())?;
-    let records = match kind.as_str() {
-        "favorites" => queries::get_favorite_tracks(&conn),
-        "top" => queries::get_top_tracks(&conn, limit.unwrap_or(100)),
+) -> Result<Vec<TrackRecord>, String> {
+    match kind {
+        "all" => queries::get_all_tracks(conn),
+        "favorites" => queries::get_favorite_tracks(conn),
+        "top" => queries::get_top_tracks(conn, limit.unwrap_or(100)),
         "similar" => {
             let final_limit = limit.unwrap_or_else(|| {
-                queries::get_setting(&conn, "max_similar_tracks")
+                queries::get_setting(conn, "max_similar_tracks")
                     .ok()
                     .flatten()
                     .and_then(|s| s.parse::<usize>().ok())
                     .unwrap_or(100)
             });
-            let final_precision = queries::get_setting(&conn, "similarity_precision")
+            let final_precision = queries::get_setting(conn, "similarity_precision")
                 .ok()
                 .flatten()
                 .and_then(|s| s.parse::<u32>().ok())
                 .unwrap_or(20);
-            let final_lang = queries::get_setting(&conn, "language_filter")
+            let final_lang = queries::get_setting(conn, "language_filter")
                 .ok()
                 .flatten()
                 .unwrap_or_else(|| "off".to_string());
 
-            let seed_path = queries::get_setting(&conn, "similar_seed_filepath")
+            let seed_path = queries::get_setting(conn, "similar_seed_filepath")
                 .ok()
                 .flatten()
                 .filter(|s| !s.trim().is_empty())
                 .or_else(|| {
-                    queries::get_session_state(&conn)
+                    queries::get_session_state(conn)
                         .ok()
                         .flatten()
                         .and_then(|s| s.active_track_filepath)
                 });
 
             if let Some(fp) = seed_path {
-                if let Some(target) = queries::get_track_by_filepath(&conn, &fp).map_err(|e| e.to_string())? {
-                    let all_tracks = queries::get_all_tracks(&conn).map_err(|e| e.to_string())?;
+                if let Some(target) = queries::get_track_by_filepath(conn, &fp).map_err(|e| e.to_string())? {
+                    let all_tracks = queries::get_all_tracks(conn).map_err(|e| e.to_string())?;
                     Ok(crate::analysis::find_similar_tracks(
                         &target,
                         &all_tracks,
@@ -471,27 +470,37 @@ pub fn get_playlist_tracks(
                         &final_lang,
                     ))
                 } else {
-                    queries::get_recently_added_tracks(&conn, final_limit)
+                    queries::get_recently_added_tracks(conn, final_limit)
                 }
             } else {
-                queries::get_recently_added_tracks(&conn, final_limit)
+                queries::get_recently_added_tracks(conn, final_limit)
             }
         }
         k if k.starts_with("custom:") => {
             let id = k.trim_start_matches("custom:");
-            queries::get_custom_playlist_tracks(&conn, id)
+            queries::get_custom_playlist_tracks(conn, id)
         }
         k if k.starts_with("artist:") => {
             let artist = k.trim_start_matches("artist:");
-            queries::get_tracks_by_artist(&conn, artist)
+            queries::get_tracks_by_artist(conn, artist)
         }
         k if k.starts_with("genre:") => {
             let genre = k.trim_start_matches("genre:");
-            queries::get_tracks_by_genre(&conn, genre)
+            queries::get_tracks_by_genre(conn, genre)
         }
-        _ => queries::get_recently_added_tracks(&conn, limit.unwrap_or(200)),
-    }.map_err(|e| e.to_string())?;
+        _ => queries::get_recently_added_tracks(conn, limit.unwrap_or(200)),
+    }
+    .map_err(|e| e.to_string())
+}
 
+#[tauri::command]
+pub fn get_playlist_tracks(
+    state: State<'_, AppState>,
+    kind: String,
+    limit: Option<usize>,
+) -> Result<Vec<FrontendTrack>, String> {
+    let conn = state.db.get().map_err(|e| e.to_string())?;
+    let records = resolve_playlist_tracks(&conn, &kind, limit)?;
     Ok(records.into_iter().map(FrontendTrack::from).collect())
 }
 
@@ -983,4 +992,33 @@ pub fn get_all_genres_cmd(state: State<'_, AppState>) -> Result<Vec<String>, Str
         }
     }
     Ok(set.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_playlist_tracks;
+    use rusqlite::Connection;
+
+    #[test]
+    fn all_playlist_returns_full_library_without_recent_200_cap() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::init_schema(&conn).unwrap();
+
+        let tx = conn.unchecked_transaction().unwrap();
+        for i in 0..235 {
+            tx.execute(
+                "INSERT INTO tracks (filepath, mtime, size, title, artist, album, duration, genre, date_added)
+                 VALUES (?1, 100, 1000, ?2, 'Artist', 'Album', 180.0, 'Rock', ?3)",
+                rusqlite::params![format!("C:\\Music\\t{i}.flac"), format!("Track {i}"), i as i64],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+
+        let all = resolve_playlist_tracks(&conn, "all", None).unwrap();
+        assert_eq!(all.len(), 235);
+
+        let recent = resolve_playlist_tracks(&conn, "recently_added", None).unwrap();
+        assert_eq!(recent.len(), 200);
+    }
 }

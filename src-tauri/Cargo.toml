@@ -1,6 +1,6 @@
 [package]
 name = "sonicflame-newplayer"
-version = "0.4.5"
+version = "0.4.6"
 description = "SonicFlame Player - Modern Desktop Audio Player"
 authors = ["ramzes"]
 license = "CC-BY-NC-4.0"

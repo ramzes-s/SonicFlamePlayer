@@ -539,11 +539,21 @@ export const App: React.FC = () => {
           if (allSettings.eq_auto_genre !== undefined) {
             setIsAutoGenre(allSettings.eq_auto_genre === "true" || allSettings.eq_auto_genre === "1");
           }
-          const savedKind = (await invokeGetSetting("active_playlist_kind")) || session.active_playlist_id || session.active_tab || "recently_added";
+          const rawSavedKind = (await invokeGetSetting("active_playlist_kind")) || session.active_playlist_id || session.active_tab || "recently_added";
           const savedTitle = (await invokeGetSetting("active_playlist_title")) || "";
+          const savedKind =
+            rawSavedKind === "recently_added" && savedTitle === "Вся музыка"
+              ? "all"
+              : rawSavedKind;
           setActivePlaylistKind(savedKind);
+          if (savedKind !== rawSavedKind) {
+            invokeSaveSetting("active_playlist_kind", savedKind);
+          }
 
-          if (savedKind === "favorites") {
+          if (savedKind === "all") {
+            setActiveTab("folder");
+            setPlaylistTitle(savedTitle || "Вся музыка");
+          } else if (savedKind === "favorites") {
             setActiveTab("favorites");
             setPlaylistTitle(savedTitle || "Избранное");
           } else if (savedKind === "top") {
@@ -1241,6 +1251,7 @@ export const App: React.FC = () => {
     if (kind === "favorites") setActiveTab("favorites");
     else if (kind === "top") setActiveTab("top");
     else if (kind === "recently_added") setActiveTab("recently_added");
+    else if (kind === "all") setActiveTab("folder");
     else setActiveTab("playlists");
     const loaded = await loadPlaylistTracks(kind);
     if (loaded && loaded.length > 0) {
@@ -1291,11 +1302,11 @@ export const App: React.FC = () => {
   const handleSelectFolder = async (folderPath: string, folderName: string) => {
     if (folderName === "Вся музыка" || !folderPath) {
       setPlaylistTitle("Вся музыка");
-      setActiveTab("recently_added");
-      setActivePlaylistKind("recently_added");
-      invokeSaveSetting("active_playlist_kind", "recently_added");
+      setActiveTab("folder");
+      setActivePlaylistKind("all");
+      invokeSaveSetting("active_playlist_kind", "all");
       invokeSaveSetting("active_playlist_title", "Вся музыка");
-      const loaded = await loadPlaylistTracks("recently_added");
+      const loaded = await loadPlaylistTracks("all");
       if (loaded && loaded.length > 0) handleSelectTrack(loaded[0]);
     } else {
       setPlaylistTitle(`Папка: ${folderName}`);

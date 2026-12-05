@@ -1243,6 +1243,33 @@
   gap: 4px;
 }
 
+.about-links {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.about-repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: var(--sf-radius-xs, 4px);
+  border: 1px solid var(--sf-border-default);
+  background-color: var(--sf-bg-surface);
+  color: var(--accent-color, #fbbf24);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.about-repo-link:hover {
+  background-color: var(--sf-bg-hover);
+  border-color: var(--accent-color, #fbbf24);
+}
+
 .spec-k {
   font-size: 12.5px;
   font-weight: 700;
