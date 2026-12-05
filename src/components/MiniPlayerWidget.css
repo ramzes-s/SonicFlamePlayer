@@ -1,0 +1,100 @@
+html.mini-widget-mode,
+html.mini-widget-mode body,
+html.mini-widget-mode #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  overflow: hidden !important;
+}
+
+.mini-widget-root {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  gap: 10px;
+  box-sizing: border-box;
+  user-select: none;
+  overflow: hidden;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.mini-icon-btn {
+  background: transparent;
+  border: none;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #f4f4f5;
+  transition: color 0.28s ease;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.mini-icon-btn:hover {
+  color: var(--accent-color, #ed6a02);
+}
+
+.mini-icon-btn.expand {
+  width: 32px;
+  height: 32px;
+}
+
+.mini-icon-btn.step {
+  width: 30px;
+  height: 30px;
+}
+
+.mini-icon-btn.play {
+  width: 36px;
+  height: 36px;
+}
+
+.mini-info-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  cursor: grab;
+  padding-top: 1px;
+}
+
+.mini-info-col:active {
+  cursor: grabbing;
+}
+
+.mini-artist-text {
+  color: #f4f4f5;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-title-text {
+  color: var(--accent-color, #ed6a02);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding-top: 1px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}

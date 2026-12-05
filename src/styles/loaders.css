@@ -1,0 +1,96 @@
+/* Unified Loading & Waiting Animations for SonicFlame Player */
+
+.sf-progress-bar {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  background: var(--sf-loader-track, rgba(255, 255, 255, 0.06));
+  border-radius: var(--sf-radius-pill, 999px);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sf-progress-bar-fill {
+  position: relative;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--accent-color, #f97316),
+    var(--sf-loader-highlight, #ffffff) 135%
+  );
+  box-shadow: 0 0 10px var(--accent-color, #f97316);
+  transition: width 0.25s ease;
+}
+
+.sf-progress-bar.indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 30%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-color, #f97316) 45%,
+    var(--sf-loader-highlight, #ffffff) 75%,
+    var(--accent-color, #f97316) 90%,
+    transparent 100%
+  );
+  animation: sfProgressGlide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  box-shadow: 0 0 10px var(--accent-color, #f97316);
+}
+
+@keyframes sfProgressGlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(380%);
+  }
+}
+
+.sf-spinner {
+  width: var(--sf-spinner-size, 16px);
+  height: var(--sf-spinner-size, 16px);
+  border-radius: 50% !important;
+  border: 2px solid var(--sf-loader-track, rgba(255, 255, 255, 0.14));
+  border-top-color: var(--accent-color, #fbbf24);
+  animation: sfSpin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes sfSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sf-skeleton {
+  border-radius: var(--sf-radius-sm, 0px);
+  background: linear-gradient(
+    90deg,
+    var(--sf-skeleton-base, rgba(255, 255, 255, 0.04)) 25%,
+    var(--sf-skeleton-highlight, rgba(255, 255, 255, 0.10)) 50%,
+    var(--sf-skeleton-base, rgba(255, 255, 255, 0.04)) 75%
+  );
+  background-size: 200% 100%;
+  animation: sfSkeletonShimmer 1.6s infinite linear;
+}
+
+@keyframes sfSkeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-progress-bar.indeterminate::after,
+  .sf-spinner,
+  .sf-skeleton {
+    animation-duration: 3.5s !important;
+  }
+}

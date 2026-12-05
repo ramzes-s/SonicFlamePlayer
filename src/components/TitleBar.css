@@ -1,0 +1,232 @@
+.titlebar {
+  height: 40px;
+  background-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 16px;
+  user-select: none;
+  position: relative;
+  z-index: 100;
+  border-bottom: none;
+}
+
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.titlebar-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.titlebar-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sf-text-primary);
+  letter-spacing: 0.2px;
+}
+
+.titlebar-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sf-text-muted);
+}
+
+.status-bullet {
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.status-count {
+  color: var(--sf-text-muted);
+}
+
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.titlebar-sync-notice {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  color: var(--accent-color, #fbbf24);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  animation: titlebar-notice-in 0.2s ease-out;
+  transition: opacity 0.28s ease;
+}
+
+.titlebar-sync-notice:hover {
+  opacity: 0.78;
+}
+
+.titlebar-sync-text {
+  color: inherit;
+}
+
+@keyframes titlebar-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.titlebar-sort-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  user-select: none;
+}
+
+.titlebar-sort-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--sf-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: var(--sf-radius-xs);
+  cursor: pointer;
+  outline: none;
+  font-family: inherit;
+  transition: all 0.28s ease;
+}
+
+.titlebar-sort-btn:hover {
+  color: var(--sf-text-primary);
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.titlebar-sort-btn.open {
+  color: var(--accent-color, #fbbf24);
+  background: var(--sf-bg-surface);
+  border-bottom-color: transparent;
+}
+
+.titlebar-sort-label {
+  white-space: nowrap;
+}
+
+.titlebar-sort-arrow {
+  font-size: 8px;
+  color: var(--accent-color, #fbbf24);
+  transition: transform 0.28s ease;
+}
+
+.titlebar-sort-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 155px;
+  background-color: var(--sf-dropdown-bg);
+  border: 1px solid var(--sf-border-default);
+  border-radius: var(--sf-radius-sm);
+  box-shadow: var(--sf-shadow-modal);
+  z-index: 10000;
+  padding: 2px 0;
+  animation: titlebar-menu-in 0.12s ease-out;
+  overflow: hidden;
+}
+
+@keyframes titlebar-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.titlebar-sort-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--sf-text-secondary);
+  cursor: pointer;
+  background-color: transparent;
+  transition: all 0.28s ease;
+  border-left: 3px solid transparent;
+}
+
+.titlebar-sort-item:hover {
+  background-color: var(--sf-bg-hover);
+  color: var(--sf-text-primary);
+}
+
+.titlebar-sort-item.active {
+  background-color: var(--sf-bg-active);
+  color: var(--accent-color, #fbbf24);
+  font-weight: 600;
+  border-left: 3px solid var(--accent-color, #fbbf24);
+}
+
+.titlebar-sort-check {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-color, #fbbf24);
+}
+
+.titlebar-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.window-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--sf-radius-xs);
+  background: transparent;
+  border: none;
+  color: var(--sf-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.28s ease;
+}
+
+.window-btn:hover {
+  background: var(--sf-bg-hover);
+  color: var(--sf-text-primary);
+}
+
+.window-btn.close:hover {
+  background: #e11d48;
+  color: #ffffff;
+}

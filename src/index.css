@@ -1,0 +1,296 @@
+:root {
+  --accent-color: #fbbf24;
+  --accent-color-rgb: 251, 191, 36;
+  --accent-glow: rgba(251, 191, 36, 0.35);
+  --accent-subtle: rgba(251, 191, 36, 0.12);
+
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+    Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  line-height: 1.4;
+  font-weight: 400;
+
+  background-color: var(--sf-bg-base);
+  color: var(--sf-text-primary);
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Strictly preserve circular shape only for explicitly round transport and color buttons */
+.ctrl-btn,
+.settings-color-circle,
+.play-pause-btn,
+input[type="range"]::-webkit-slider-thumb,
+input[type="range"]::-moz-range-thumb {
+  border-radius: 50% !important;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--sf-bg-base);
+  color: var(--sf-text-primary);
+}
+
+html.mini-widget-mode,
+html.mini-widget-mode body,
+html.mini-widget-mode #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+button {
+  outline: none;
+}
+
+button,
+a,
+[role="button"],
+select,
+.playlist-row,
+.library-table th,
+.library-table tbody tr,
+.context-menu-item,
+.custom-playlist-item,
+.smart-playlist-card,
+.playlist-preview-track-row,
+.settings-tab-btn,
+.settings-theme-card,
+.settings-checkbox-item,
+.tree-row,
+.folder-key-item,
+.folder-fav-item,
+.tag-genre-pill,
+.tag-genre-dropdown-item,
+.titlebar-sort-item,
+.plugin-card,
+.eq-preset-pill,
+.sidebar-btn {
+  transition: background-color 0.28s ease, background 0.28s ease, color 0.28s ease, border-color 0.28s ease, opacity 0.28s ease;
+}
+
+input[type="range"] {
+  outline: none;
+}
+
+/* Universal Dark Thin Non-Accent Scrollbars across all elements */
+*::-webkit-scrollbar {
+  width: 2.5px !important;
+  height: 2.5px !important;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--sf-scrollbar-track) !important;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--sf-scrollbar-thumb) !important;
+  border-radius: var(--sf-radius-xs, 0px) !important;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--sf-scrollbar-thumb-hover) !important;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sf-scrollbar-thumb) transparent;
+}
+
+*:focus,
+*:focus-visible,
+:focus,
+:focus-visible {
+  outline: none !important;
+}
+
+body, html, #root, .standalone-window, .player-window {
+  outline: none !important;
+}
+
+/* Standalone Subwindows Styling */
+.standalone-window {
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--sf-bg-base);
+  color: var(--sf-text-primary);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border: 1px solid var(--sf-window-border);
+  border-radius: var(--sf-window-radius, 0px);
+  box-shadow: none;
+  outline: none !important;
+}
+
+[data-tauri-drag-region]:not([data-tauri-drag-region="false"]) {
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+[data-tauri-drag-region="false"],
+[data-tauri-drag-region="false"] * {
+  app-region: no-drag !important;
+  -webkit-app-region: no-drag !important;
+}
+
+.standalone-window > .modal-backdrop,
+.standalone-window > .settings-modal-overlay,
+.standalone-window > .playlists-modal-overlay,
+.standalone-window > .folder-nav-overlay {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.standalone-window .settings-modal-window,
+.standalone-window .playlists-modal-window,
+.standalone-window .plugin-host-window,
+.standalone-window > .eq-modal,
+.standalone-window > .tag-modal,
+.standalone-window .tag-modal,
+.standalone-window > .folder-nav-dialog,
+.standalone-window > .folder-nav-overlay > .folder-nav-dialog,
+.standalone-window .folder-nav-overlay > .folder-nav-dialog {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex: 1 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+.plugin-host-window.picking-folder > .plugin-host-titlebar,
+.plugin-host-window.picking-folder > .plugin-host-body {
+  visibility: hidden !important;
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+}
+
+.plugin-host-window.picking-folder > .folder-nav-overlay {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.standalone-window .tag-modal {
+  padding: 0 20px 16px 20px !important;
+  box-sizing: border-box !important;
+  flex: 1 !important;
+}
+
+/* When FolderBrowser is opened inside TagEditorModal as a child dialog */
+.tag-modal .folder-nav-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 100000 !important;
+  background-color: var(--sf-bg-overlay) !important;
+  backdrop-filter: blur(8px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.tag-modal .folder-nav-dialog {
+  position: relative !important;
+  width: 760px !important;
+  max-width: calc(100vw - 32px) !important;
+  height: 520px !important;
+  max-height: calc(100vh - 40px) !important;
+  min-height: 380px !important;
+  border: 1px solid var(--sf-border-strong) !important;
+  border-radius: var(--sf-radius-md) !important;
+  box-shadow: var(--sf-shadow-modal) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background-color: var(--sf-bg-base) !important;
+}
+
+.standalone-window .tag-modal {
+  padding-top: 0 !important;
+}
+
+/* Unified Window Close Button across main player & all subwindows */
+.window-btn.close,
+.eq-close-btn,
+.settings-close-btn,
+.tag-close-btn,
+.folder-nav-close-btn,
+.playlists-close-btn,
+.library-close-btn,
+.downloader-close-btn,
+.ym-downloader-close-btn,
+.plugins-close-btn,
+.subwindow-close-btn {
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: var(--sf-radius-xs, 0px) !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--sf-text-secondary) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.28s ease !important;
+  -webkit-app-region: no-drag !important;
+  app-region: no-drag !important;
+}
+
+.window-btn.close:hover,
+.eq-close-btn:hover,
+.settings-close-btn:hover,
+.tag-close-btn:hover,
+.folder-nav-close-btn:hover,
+.playlists-close-btn:hover,
+.library-close-btn:hover,
+.downloader-close-btn:hover,
+.ym-downloader-close-btn:hover,
+.plugins-close-btn:hover,
+.subwindow-close-btn:hover {
+  background: #e11d48 !important;
+  color: #ffffff !important;
+}
