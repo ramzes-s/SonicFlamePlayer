@@ -920,8 +920,12 @@ export const App: React.FC = () => {
         status.active_filepath &&
         status.active_filepath === currentTrack?.filePath
       ) {
-        await invokeResume();
         setIsPlaying(true);
+        try {
+          await invokeResume();
+        } catch {
+          setIsPlaying(false);
+        }
       } else if (currentTrack?.filePath) {
         let startMs = Math.round(currentTime * 1000);
         if ((currentTrack.duration || 0) > 0 && currentTime >= currentTrack.duration - 2) {
@@ -933,8 +937,8 @@ export const App: React.FC = () => {
         handleSelectTrack(tracks[0], false, 0);
       }
     } else {
-      await invokePause();
       setIsPlaying(false);
+      await invokePause();
     }
   };
 

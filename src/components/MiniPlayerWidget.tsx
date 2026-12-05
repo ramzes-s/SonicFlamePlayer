@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -26,6 +26,21 @@ export const MiniPlayerWidget: React.FC = () => {
     return 40;
   });
   const [isHovered, setIsHovered] = useState<boolean>(false);
+  const pendingPlayStateRef = useRef<{ target: boolean; until: number } | null>(null);
+
+  const applySyncedPlaying = useCallback((nextPlaying: boolean) => {
+    const pending = pendingPlayStateRef.current;
+    if (pending) {
+      if (nextPlaying === pending.target) {
+        pendingPlayStateRef.current = null;
+      } else if (Date.now() < pending.until) {
+        return;
+      } else {
+        pendingPlayStateRef.current = null;
+      }
+    }
+    setIsPlaying(nextPlaying);
+  }, []);
 
   const refreshFromBackend = useCallback(async () => {
     try {
@@ -53,12 +68,12 @@ export const MiniPlayerWidget: React.FC = () => {
       }
 
       if (status) {
-        setIsPlaying(status.state === "Playing");
+        applySyncedPlaying(status.state === "Playing");
       }
     } catch (err) {
       console.warn("MiniPlayerWidget refresh error:", err);
     }
-  }, []);
+  }, [applySyncedPlaying]);
 
   useEffect(() => {
     document.documentElement.classList.add("mini-widget-mode");
@@ -74,6 +89,7 @@ export const MiniPlayerWidget: React.FC = () => {
       unlisteners.push(
         await listen("mini-widget-refresh", () => {
           setIsHovered(false);
+          pendingPlayStateRef.current = null;
           refreshFromBackend();
         })
       );
@@ -88,7 +104,7 @@ export const MiniPlayerWidget: React.FC = () => {
           const p = e.payload || {};
           if (p.artist !== undefined) setArtist((p.artist || "Unknown Artist").trim().slice(0, 45));
           if (p.title !== undefined) setTitle((p.title || "No Track").trim().slice(0, 45));
-          if (p.isPlaying !== undefined) setIsPlaying(p.isPlaying);
+          if (p.isPlaying !== undefined) applySyncedPlaying(p.isPlaying);
           if (p.accentColor) applyAccent(p.accentColor);
         })
       );
@@ -117,7 +133,7 @@ export const MiniPlayerWidget: React.FC = () => {
     const poll = setInterval(async () => {
       const status = await invokeGetPlaybackStatus();
       if (status) {
-        setIsPlaying(status.state === "Playing");
+        applySyncedPlaying(status.state === "Playing");
       }
     }, 500);
 
@@ -129,7 +145,7 @@ export const MiniPlayerWidget: React.FC = () => {
       document.documentElement.classList.remove("mini-widget-mode");
       document.body.classList.remove("mini-widget-mode");
     };
-  }, [refreshFromBackend]);
+  }, [refreshFromBackend, applySyncedPlaying]);
 
   const handleExpand = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -146,7 +162,12 @@ export const MiniPlayerWidget: React.FC = () => {
 
   const handlePlayPause = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    setIsPlaying((prev) => !prev);
+    const nextPlaying = !isPlaying;
+    pendingPlayStateRef.current = {
+      target: nextPlaying,
+      until: Date.now() + 1500,
+    };
+    setIsPlaying(nextPlaying);
     try {
       await emit("mini-widget-play-pause");
     } catch {}

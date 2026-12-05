@@ -360,6 +360,8 @@ impl AudioEngineCore {
                     if self.primary_decoder.is_some() {
                         let f_dur = *self.shared_fade_dur.lock();
                         if f_dur > 0.05 && *self.shared_state.lock() == PlaybackState::Playing {
+                            // Report Paused immediately for UI/SMTC/overlay sync while fade-out finishes rendering.
+                            *self.shared_state.lock() = PlaybackState::Paused;
                             self.fade_mode = 2; // Fading Out
                             self.fade_step = 1.0 / (f_dur * self.sample_rate).max(1.0);
                         } else {
@@ -378,9 +380,11 @@ impl AudioEngineCore {
                         self.silence_reported_for_track = false;
                         let f_dur = *self.shared_fade_dur.lock();
                         if f_dur > 0.05 {
+                            if self.fade_mode != 2 {
+                                self.fade_mult = 0.0;
+                            }
                             self.fade_mode = 1; // Fading In
                             self.fade_step = 1.0 / (f_dur * self.sample_rate).max(1.0);
-                            self.fade_mult = 0.0;
                         } else {
                             self.fade_mode = 0;
                             self.fade_mult = 1.0;
