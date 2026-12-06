@@ -1,7 +1,12 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { emit, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import QRCode from "qrcode";
+import {
+  computeDropdownPlacement,
+  DropdownPlacement,
+} from "../utils/dropdownPosition";
 import {
   WindowCloseIcon,
   SettingsIcon,
@@ -96,17 +101,69 @@ const CustomSelect: React.FC<{
   className?: string;
 }> = ({ value, options, onChange, onOpen, className }) => {
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<DropdownPlacement | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const updatePlacement = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+      setOpen(false);
+      return;
+    }
+    const estimatedHeight = options.length * 38 + 4;
+    setPlacement(computeDropdownPlacement(rect, rect.width, 360, estimatedHeight));
+  }, [options.length]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPlacement(null);
+      return;
+    }
+    updatePlacement();
+    const timer = window.requestAnimationFrame(() => {
+      const activeEl = dropdownRef.current?.querySelector(".custom-select-option.active");
+      if (activeEl instanceof HTMLElement) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+    });
+    return () => window.cancelAnimationFrame(timer);
+  }, [open, updatePlacement]);
 
   useEffect(() => {
+    if (!open) return;
     const handleOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
+    const handleScroll = (e: Event) => {
+      if (dropdownRef.current && dropdownRef.current.contains(e.target as Node)) {
+        return;
+      }
+      updatePlacement();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     window.addEventListener("mousedown", handleOutside);
-    return () => window.removeEventListener("mousedown", handleOutside);
-  }, []);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", updatePlacement);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      window.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", updatePlacement);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [open, updatePlacement]);
 
   const selected = options.find((o) => o.value === value) || options[0];
 
@@ -126,8 +183,19 @@ const CustomSelect: React.FC<{
         <span className="custom-select-label">{selected?.label}</span>
         <span className="custom-select-arrow">{open ? "▲" : "▼"}</span>
       </button>
-      {open && (
-        <div className="custom-select-dropdown">
+      {open && placement && createPortal(
+        <div
+          ref={dropdownRef}
+          className={`custom-select-dropdown ${placement.openUpwards ? "open-upwards" : ""}`}
+          style={{
+            left: `${placement.left}px`,
+            width: `${placement.width}px`,
+            maxHeight: `${placement.maxHeight}px`,
+            ...(placement.openUpwards
+              ? { bottom: `${placement.bottom}px` }
+              : { top: `${placement.top}px` }),
+          }}
+        >
           {options.map((opt) => (
             <div
               key={String(opt.value)}
@@ -141,7 +209,8 @@ const CustomSelect: React.FC<{
               {opt.value === value && <span className="custom-select-check">✓</span>}
             </div>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -1655,7 +1724,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-hero">
                   <div className="about-hero-left">
                     <h2 className="about-title">SonicFlame Player</h2>
-                    <span className="about-version">Версия {stats?.app_version || "0.4.6"} (Native Rust Core Edition)</span>
+                    <span className="about-version">Версия {stats?.app_version || "0.4.7"} (Native Rust Core Edition)</span>
                   </div>
                   <img src={appIcon} alt="SonicFlame Player" className="about-app-icon" />
                 </div>
@@ -1667,7 +1736,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-spec-grid">
                   <div className="about-spec-item">
                     <span className="spec-k">Версия приложения</span>
-                    <span className="spec-v">{stats?.app_version || "0.4.6"}</span>
+                    <span className="spec-v">{stats?.app_version || "0.4.7"}</span>
                   </div>
                   <div className="about-spec-item">
                     <span className="spec-k">Версия базы данных</span>

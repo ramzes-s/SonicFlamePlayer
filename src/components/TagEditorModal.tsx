@@ -1,5 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { WindowCloseIcon, CrownIcon } from "../assets/icons";
+import {
+  computeDropdownPlacement,
+  DropdownPlacement,
+} from "../utils/dropdownPosition";
 import {
   invokeGetTrackTags,
   invokeSaveTrackTags,
@@ -160,7 +165,16 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
   const [isGenrePickerOpen, setIsGenrePickerOpen] = useState<boolean>(false);
   const [genreSearchInput, setGenreSearchInput] = useState<string>("");
   const [libraryGenres, setLibraryGenres] = useState<string[]>([]);
+  const [genreDropdownPlacement, setGenreDropdownPlacement] = useState<DropdownPlacement | null>(null);
   const genrePickerRef = useRef<HTMLDivElement | null>(null);
+  const genreDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const updateGenreDropdownPlacement = useCallback(() => {
+    const el = genrePickerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setGenreDropdownPlacement(computeDropdownPlacement(rect, 260, 260, 255));
+  }, []);
 
   useEffect(() => {
     invokeGetAllGenres().then((list) => {
@@ -168,16 +182,41 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
     });
   }, []);
 
+  useLayoutEffect(() => {
+    if (!isGenrePickerOpen) {
+      setGenreDropdownPlacement(null);
+      return;
+    }
+    updateGenreDropdownPlacement();
+  }, [isGenrePickerOpen, updateGenreDropdownPlacement]);
+
   useEffect(() => {
     if (!isGenrePickerOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (genrePickerRef.current && !genrePickerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        genrePickerRef.current &&
+        !genrePickerRef.current.contains(target) &&
+        (!genreDropdownRef.current || !genreDropdownRef.current.contains(target))
+      ) {
         setIsGenrePickerOpen(false);
       }
     };
+    const handleScroll = (e: Event) => {
+      if (genreDropdownRef.current && genreDropdownRef.current.contains(e.target as Node)) {
+        return;
+      }
+      updateGenreDropdownPlacement();
+    };
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [isGenrePickerOpen]);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", updateGenreDropdownPlacement);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", updateGenreDropdownPlacement);
+    };
+  }, [isGenrePickerOpen, updateGenreDropdownPlacement]);
 
   // Close all child subwindows when track changes or component unmounts
   useEffect(() => {
@@ -705,8 +744,20 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
                       + Добавить жанр
                     </button>
 
-                    {isGenrePickerOpen && (
-                      <div className="tag-genre-dropdown" onClick={(e) => e.stopPropagation()}>
+                    {isGenrePickerOpen && genreDropdownPlacement && createPortal(
+                      <div
+                        ref={genreDropdownRef}
+                        className="tag-genre-dropdown"
+                        style={{
+                          left: `${genreDropdownPlacement.left}px`,
+                          width: `${genreDropdownPlacement.width}px`,
+                          maxHeight: `${genreDropdownPlacement.maxHeight}px`,
+                          ...(genreDropdownPlacement.openUpwards
+                            ? { bottom: `${genreDropdownPlacement.bottom}px` }
+                            : { top: `${genreDropdownPlacement.top}px` }),
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="tag-genre-dropdown-search">
                           <input
                             type="text"
@@ -759,7 +810,8 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
                             ))
                           )}
                         </div>
-                      </div>
+                      </div>,
+                      document.body
                     )}
                   </div>
 

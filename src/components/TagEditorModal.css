@@ -1005,16 +1005,15 @@
 }
 
 .tag-genre-dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
   width: 260px;
   background-color: var(--sf-dropdown-bg);
   border: 1px solid var(--sf-border-default);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.95);
-  z-index: 300;
+  z-index: 100000;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .tag-genre-dropdown-search {
@@ -1055,6 +1054,8 @@
 }
 
 .tag-genre-dropdown-list {
+  flex: 1;
+  min-height: 0;
   max-height: 210px;
   overflow-y: auto;
   display: flex;

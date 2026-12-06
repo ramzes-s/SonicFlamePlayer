@@ -4,7 +4,25 @@ import { Sidebar } from "./components/Sidebar";
 import { NowPlaying } from "./components/NowPlaying";
 import { Playlist } from "./components/Playlist";
 import { Controls } from "./components/Controls";
-import { EqualizerModal, EQ_PRESETS } from "./components/EqualizerModal";
+import { EqualizerModal } from "./components/EqualizerModal";
+import {
+  ACTIVE_PRESET_SETTING_KEY,
+  CUSTOM_PRESETS_SETTING_KEY,
+  CustomEqPreset,
+  DEFAULT_GAINS_SETTING_KEY,
+  DEFAULT_PRESET_SETTING_KEY,
+  EQ_PRESETS,
+  EqActivePresetId,
+  GENRE_MAPPINGS_SETTING_KEY,
+  GenreEqMapping,
+  gainsMatch,
+  getPrimaryGenre,
+  inferInitialActivePreset,
+  parseCustomEqPresets,
+  parseGenreEqMappings,
+  resolveAutoGenrePreset,
+  resolveDefaultPresetState,
+} from "./utils/eqPresets";
 import { FolderBrowserModal } from "./components/FolderBrowserModal";
 import { FirstLaunchModal } from "./components/FirstLaunchModal";
 import { TagEditorModal, parseGenreList } from "./components/TagEditorModal";
@@ -196,8 +214,17 @@ export const App: React.FC = () => {
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<string | null>(null);
   const [tagEditorFilePath, setTagEditorFilePath] = useState<string | null>(null);
   const [eqGains, setEqGains] = useState<number[]>([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+  const eqGainsRef = useRef<number[]>(eqGains);
+  eqGainsRef.current = eqGains;
   const [isEqEnabled, setIsEqEnabled] = useState<boolean>(true);
   const [isAutoGenre, setIsAutoGenre] = useState<boolean>(true);
+  const isAutoGenreRef = useRef<boolean>(isAutoGenre);
+  isAutoGenreRef.current = isAutoGenre;
+  const eqCustomPresetsRef = useRef<CustomEqPreset[]>([]);
+  const eqGenreMappingsRef = useRef<GenreEqMapping[]>([]);
+  const eqActivePresetRef = useRef<EqActivePresetId>("builtin:Flat");
+  const eqDefaultPresetRef = useRef<EqActivePresetId>("builtin:Flat");
+  const eqDefaultGainsRef = useRef<number[]>([...EQ_PRESETS.Flat]);
   const [enabledPlugins, setEnabledPlugins] = useState<string[]>([]);
   const [pluginsList, setPluginsList] = useState<DiscoveredPluginDto[]>([]);
 
@@ -537,7 +564,38 @@ export const App: React.FC = () => {
           invokeSetEqualizerGains(currentEqGains);
 
           if (allSettings.eq_auto_genre !== undefined) {
-            setIsAutoGenre(allSettings.eq_auto_genre === "true" || allSettings.eq_auto_genre === "1");
+            const autoEn = allSettings.eq_auto_genre === "true" || allSettings.eq_auto_genre === "1";
+            setIsAutoGenre(autoEn);
+            isAutoGenreRef.current = autoEn;
+          }
+          eqCustomPresetsRef.current = parseCustomEqPresets(allSettings[CUSTOM_PRESETS_SETTING_KEY]);
+          eqGenreMappingsRef.current = parseGenreEqMappings(allSettings[GENRE_MAPPINGS_SETTING_KEY]);
+          eqGainsRef.current = [...currentEqGains];
+          eqActivePresetRef.current = inferInitialActivePreset(
+            currentEqGains,
+            allSettings[ACTIVE_PRESET_SETTING_KEY],
+            eqCustomPresetsRef.current
+          );
+
+          let parsedDefaultGains = [...currentEqGains];
+          if (allSettings[DEFAULT_GAINS_SETTING_KEY]) {
+            try {
+              const dg = JSON.parse(allSettings[DEFAULT_GAINS_SETTING_KEY]);
+              if (Array.isArray(dg) && dg.length === 10) parsedDefaultGains = dg;
+            } catch {}
+          }
+          eqDefaultGainsRef.current = parsedDefaultGains;
+          eqDefaultPresetRef.current = allSettings[DEFAULT_PRESET_SETTING_KEY]
+            ? inferInitialActivePreset(
+                parsedDefaultGains,
+                allSettings[DEFAULT_PRESET_SETTING_KEY],
+                eqCustomPresetsRef.current
+              )
+            : eqActivePresetRef.current;
+
+          if (!allSettings[DEFAULT_PRESET_SETTING_KEY]) {
+            invokeSaveSetting(DEFAULT_PRESET_SETTING_KEY, eqDefaultPresetRef.current);
+            invokeSaveSetting(DEFAULT_GAINS_SETTING_KEY, JSON.stringify(eqDefaultGainsRef.current));
           }
           const rawSavedKind = (await invokeGetSetting("active_playlist_kind")) || session.active_playlist_id || session.active_tab || "recently_added";
           const savedTitle = (await invokeGetSetting("active_playlist_title")) || "";
@@ -811,36 +869,43 @@ export const App: React.FC = () => {
     };
   }, [activePlaylistKind, loadPlaylistTracks, showToast, showTitleBarSyncNotice]);
 
-  // Auto-EQ by genre logic
-  const applyAutoGenreEq = useCallback((genres: string[]) => {
-    if (!isAutoGenre || genres.length === 0) return;
+  // Auto-EQ by first genre: applies explicit mapping if present, otherwise restores the default preset
+  const applyAutoGenreEq = useCallback((genres?: string[] | null) => {
+    if (!isAutoGenreRef.current) return;
 
-    const genreStr = genres.join(" ").toLowerCase();
-    let presetGains: number[] | null = null;
+    const resolved = resolveAutoGenrePreset(
+      genres || [],
+      eqGenreMappingsRef.current,
+      eqCustomPresetsRef.current
+    );
 
-    if (genreStr.includes("metal")) {
-      presetGains = EQ_PRESETS["Metal"];
-    } else if (genreStr.includes("rock") || genreStr.includes("punk")) {
-      presetGains = EQ_PRESETS["Rock"];
-    } else if (genreStr.includes("pop") || genreStr.includes("dance")) {
-      presetGains = EQ_PRESETS["Pop"];
-    } else if (genreStr.includes("jazz") || genreStr.includes("blues")) {
-      presetGains = EQ_PRESETS["Jazz"];
-    } else if (genreStr.includes("classic") || genreStr.includes("symphon")) {
-      presetGains = EQ_PRESETS["Classical"];
-    } else if (genreStr.includes("electronic") || genreStr.includes("techno") || genreStr.includes("edm")) {
-      presetGains = EQ_PRESETS["Electronic"];
-    } else if (genreStr.includes("acoustic") || genreStr.includes("folk") || genreStr.includes("country")) {
-      presetGains = EQ_PRESETS["Acoustic"];
-    } else if (genreStr.includes("rap") || genreStr.includes("hip-hop")) {
-      presetGains = EQ_PRESETS["Bass Boost"];
+    const target =
+      resolved ??
+      resolveDefaultPresetState(
+        eqDefaultPresetRef.current,
+        eqDefaultGainsRef.current,
+        eqCustomPresetsRef.current
+      );
+
+    if (
+      gainsMatch(eqGainsRef.current, target.gains) &&
+      eqActivePresetRef.current === target.activePreset
+    ) {
+      return;
     }
 
-    if (presetGains) {
-      setEqGains([...presetGains]);
-      invokeSetEqualizerGains(presetGains);
-    }
-  }, [isAutoGenre]);
+    eqGainsRef.current = [...target.gains];
+    eqActivePresetRef.current = target.activePreset;
+    setEqGains([...target.gains]);
+    invokeSetEqualizerGains(target.gains);
+    invokeSaveSetting("eq_gains", JSON.stringify(target.gains));
+    invokeSaveSetting(ACTIVE_PRESET_SETTING_KEY, target.activePreset);
+    emit("equalizer-gains-changed", { gains: target.gains }).catch(() => {});
+    emit("equalizer-active-preset-changed", { activePreset: target.activePreset }).catch(() => {});
+  }, []);
+
+  const applyAutoGenreEqRef = useRef(applyAutoGenreEq);
+  applyAutoGenreEqRef.current = applyAutoGenreEq;
 
   const lastSelectedPathRef = useRef<string | null>(null);
   const isOpeningTrackRef = useRef<boolean>(false);
@@ -902,6 +967,9 @@ export const App: React.FC = () => {
         });
     }
     applyAutoGenreEq(track.genres);
+    emit("active-track-genre-changed", {
+      genre: getPrimaryGenre(track.genres),
+    }).catch(() => {});
   }, [applyAutoGenreEq, showToast]);
 
   const handleSelectTrackRef = useRef(handleSelectTrack);
@@ -1134,7 +1202,7 @@ export const App: React.FC = () => {
   };
 
   const handleOpenEqualizer = () => {
-    invokeOpenSubwindow("equalizer-window", "Эквалайзер", "index.html?window=equalizer&accent=" + encodeURIComponent(displayedAccentColor), 680, 520);
+    invokeOpenSubwindow("equalizer-window", "Эквалайзер", "index.html?window=equalizer&accent=" + encodeURIComponent(displayedAccentColor), 700, 560);
   };
 
   const handleOpenTagEditor = async (filePath: string) => {
@@ -1533,6 +1601,10 @@ export const App: React.FC = () => {
     let unlistenEqGains: (() => void) | undefined;
     let unlistenEqEnabled: (() => void) | undefined;
     let unlistenEqAutoGenre: (() => void) | undefined;
+    let unlistenEqActivePreset: (() => void) | undefined;
+    let unlistenEqDefaultPreset: (() => void) | undefined;
+    let unlistenEqCustomPresets: (() => void) | undefined;
+    let unlistenEqGenreMappings: (() => void) | undefined;
     let unlistenPlaylistChanged: (() => void) | undefined;
     let unlistenPlaylistRenamed: (() => void) | undefined;
     let unlistenPlaylistDeleted: (() => void) | undefined;
@@ -1653,7 +1725,40 @@ export const App: React.FC = () => {
 
         unlistenEqGains = await listen<{ gains: number[] }>("equalizer-gains-changed", (e) => {
           if (Array.isArray(e.payload?.gains) && e.payload.gains.length === 10) {
+            eqGainsRef.current = [...e.payload.gains];
             setEqGains(e.payload.gains);
+          }
+        });
+
+        unlistenEqActivePreset = await listen<{ activePreset: EqActivePresetId }>(
+          "equalizer-active-preset-changed",
+          (e) => {
+            if (e.payload?.activePreset) {
+              eqActivePresetRef.current = e.payload.activePreset;
+            }
+          }
+        );
+
+        unlistenEqDefaultPreset = await listen<{
+          defaultPreset: EqActivePresetId;
+          defaultGains?: number[];
+        }>("equalizer-default-preset-changed", (e) => {
+          if (e.payload?.defaultPreset) {
+            eqDefaultPresetRef.current = e.payload.defaultPreset;
+          }
+          if (Array.isArray(e.payload?.defaultGains) && e.payload.defaultGains.length === 10) {
+            eqDefaultGainsRef.current = [...e.payload.defaultGains];
+          }
+          if (isAutoGenreRef.current && currentTrackRef.current) {
+            const hasMapping =
+              resolveAutoGenrePreset(
+                currentTrackRef.current.genres || [],
+                eqGenreMappingsRef.current,
+                eqCustomPresetsRef.current
+              ) !== null;
+            if (!hasMapping) {
+              applyAutoGenreEqRef.current(currentTrackRef.current.genres);
+            }
           }
         });
 
@@ -1665,9 +1770,43 @@ export const App: React.FC = () => {
 
         unlistenEqAutoGenre = await listen<{ autoGenre: boolean }>("equalizer-auto-genre-changed", (e) => {
           if (e.payload?.autoGenre !== undefined) {
+            isAutoGenreRef.current = e.payload.autoGenre;
             setIsAutoGenre(e.payload.autoGenre);
+            if (e.payload.autoGenre && currentTrackRef.current) {
+              applyAutoGenreEqRef.current(currentTrackRef.current.genres);
+            }
           }
         });
+
+        unlistenEqCustomPresets = await listen<{ presets: CustomEqPreset[] }>(
+          "equalizer-custom-presets-changed",
+          (e) => {
+            if (Array.isArray(e.payload?.presets)) {
+              eqCustomPresetsRef.current = e.payload.presets;
+              if (eqDefaultPresetRef.current.startsWith("custom:")) {
+                const name = eqDefaultPresetRef.current.slice("custom:".length);
+                const stillExists = e.payload.presets.some(
+                  (p) => p.name.toLowerCase() === name.toLowerCase()
+                );
+                if (!stillExists) {
+                  eqDefaultPresetRef.current = "unsaved";
+                }
+              }
+            }
+          }
+        );
+
+        unlistenEqGenreMappings = await listen<{ mappings: GenreEqMapping[] }>(
+          "equalizer-genre-mappings-changed",
+          (e) => {
+            if (Array.isArray(e.payload?.mappings)) {
+              eqGenreMappingsRef.current = e.payload.mappings;
+              if (isAutoGenreRef.current && currentTrackRef.current) {
+                applyAutoGenreEqRef.current(currentTrackRef.current.genres);
+              }
+            }
+          }
+        );
 
         unlistenPlaylistChanged = await listen<{ playlistId?: string }>("playlist-tracks-changed", async (e) => {
           const pid = e.payload?.playlistId;
@@ -1716,8 +1855,12 @@ export const App: React.FC = () => {
       if (unlistenDeleted) unlistenDeleted();
       if (unlistenMoved) unlistenMoved();
       if (unlistenEqGains) unlistenEqGains();
+      if (unlistenEqActivePreset) unlistenEqActivePreset();
+      if (unlistenEqDefaultPreset) unlistenEqDefaultPreset();
       if (unlistenEqEnabled) unlistenEqEnabled();
       if (unlistenEqAutoGenre) unlistenEqAutoGenre();
+      if (unlistenEqCustomPresets) unlistenEqCustomPresets();
+      if (unlistenEqGenreMappings) unlistenEqGenreMappings();
       if (unlistenPlaylistChanged) unlistenPlaylistChanged();
       if (unlistenPlaylistRenamed) unlistenPlaylistRenamed();
       if (unlistenPlaylistDeleted) unlistenPlaylistDeleted();
@@ -2101,16 +2244,24 @@ export const App: React.FC = () => {
         gains={eqGains}
         isEnabled={isEqEnabled}
         isAutoGenre={isAutoGenre}
-        currentGenre={currentTrack?.genres?.[0] || ""}
+        currentGenre={getPrimaryGenre(currentTrack?.genres)}
         onGainsChange={(g) => {
           setEqGains(g);
           invokeSetEqualizerGains(g);
+          invokeSaveSetting("eq_gains", JSON.stringify(g));
         }}
         onToggleEnabled={(en) => {
           setIsEqEnabled(en);
           invokeSetEqualizerEnabled(en);
         }}
-        onToggleAutoGenre={setIsAutoGenre}
+        onToggleAutoGenre={(en) => {
+          isAutoGenreRef.current = en;
+          setIsAutoGenre(en);
+          invokeSaveSetting("eq_auto_genre", String(en));
+          if (en && currentTrack) {
+            applyAutoGenreEq(currentTrack.genres);
+          }
+        }}
       />
 
       {/* 5. Library Folder Navigator (matching original screenshot) */}

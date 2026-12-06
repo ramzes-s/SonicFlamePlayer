@@ -603,6 +603,11 @@ html[data-theme="nord-glass"] .tag-genre-dropdown {
   overflow: hidden;
 }
 
+html[data-theme="nord-glass"] .custom-select-dropdown {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
 html[data-theme="nord-glass"] .tag-genre-dropdown-list {
   padding: 0 !important;
 }
@@ -864,8 +869,8 @@ html[data-theme="forest-ash"] .now-playing-panel {
   min-width: 0;
   max-width: none;
   min-height: 0;
-  justify-content: center;
-  padding: 14px 16px 12px 16px;
+  justify-content: flex-start;
+  padding: 14px 16px 16px 16px;
   border-radius: 20px;
   background: linear-gradient(165deg, rgba(102, 112, 108, 0.34) 0%, rgba(7, 46, 33, 0.68) 60%, rgba(38, 44, 42, 0.72) 100%);
   border: 1px solid rgba(214, 224, 220, 0.20);
@@ -887,6 +892,7 @@ html[data-theme="forest-ash"] .now-playing-panel::before {
 html[data-theme="forest-ash"] .cover-wrapper {
   width: 248px;
   height: 248px;
+  margin: auto 0;
 }
 
 html[data-theme="forest-ash"] .cover-frame {
@@ -1160,6 +1166,11 @@ html[data-theme="forest-ash"] .tag-genre-dropdown {
   border: 1px solid var(--sf-border-default) !important;
   padding: 0 !important;
   overflow: hidden;
+}
+
+html[data-theme="forest-ash"] .custom-select-dropdown {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }
 
 html[data-theme="forest-ash"] .tag-genre-dropdown-list {
@@ -1553,6 +1564,11 @@ html[data-theme="milk-blush"] .tag-genre-dropdown {
   border: 1px solid rgba(224, 108, 142, 0.16) !important;
   padding: 0 !important;
   overflow: hidden;
+}
+
+html[data-theme="milk-blush"] .custom-select-dropdown {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }
 
 html[data-theme="milk-blush"] .tag-genre-dropdown-list {

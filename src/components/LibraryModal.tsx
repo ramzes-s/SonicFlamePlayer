@@ -313,10 +313,14 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
   const handleContextMenu = (e: React.MouseEvent, track: LibraryTrackDto) => {
     e.preventDefault();
     e.stopPropagation();
+    const menuWidth = 210;
+    const menuHeight = 160;
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12);
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12);
     setContextMenu({
       visible: true,
-      x: e.clientX,
-      y: e.clientY,
+      x: Math.max(12, x),
+      y: Math.max(12, y),
       track,
     });
   };
@@ -364,7 +368,7 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
           <span className="library-window-title">Библиотека</span>
         </div>
 
-        <div className="library-tabs">
+        <div className="library-tabs" data-tauri-drag-region="false">
           <button
             className={`library-tab-btn ${activeTab === "tracks" ? "active" : ""}`}
             onClick={() => setActiveTab("tracks")}

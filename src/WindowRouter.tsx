@@ -17,6 +17,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   invokeGetAllSettings,
+  invokeGetCurrentPlayingTrackInfo,
   invokeSaveSetting,
   invokeSetEqualizerGains,
   invokeSetEqualizerEnabled,
@@ -65,7 +66,8 @@ const closeCurrentSubwindow = async () => {
 const StandaloneEqualizer: React.FC = () => {
   const [gains, setGains] = useState<number[]>([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   const [isEnabled, setIsEnabled] = useState(true);
-  const [isAutoGenre, setIsAutoGenre] = useState(false);
+  const [isAutoGenre, setIsAutoGenre] = useState(true);
+  const [currentGenre, setCurrentGenre] = useState<string>("");
 
   useEffect(() => {
     invokeGetAllSettings().then((all) => {
@@ -83,9 +85,23 @@ const StandaloneEqualizer: React.FC = () => {
       }
     });
 
+    invokeGetCurrentPlayingTrackInfo()
+      .then((info) => {
+        if (info?.genre && typeof info.genre === "string") {
+          const primary =
+            info.genre
+              .split(/[;:/,\0]+/)
+              .map((s: string) => s.trim())
+              .find(Boolean) || "";
+          setCurrentGenre(primary);
+        }
+      })
+      .catch(() => {});
+
     let unlistenGains: (() => void) | undefined;
     let unlistenEnabled: (() => void) | undefined;
     let unlistenAutoGenre: (() => void) | undefined;
+    let unlistenGenre: (() => void) | undefined;
 
     listen<{ gains: number[] }>("equalizer-gains-changed", (e) => {
       if (Array.isArray(e.payload?.gains) && e.payload.gains.length === 10) {
@@ -105,10 +121,17 @@ const StandaloneEqualizer: React.FC = () => {
       }
     }).then((fn) => { unlistenAutoGenre = fn; });
 
+    listen<{ genre?: string }>("active-track-genre-changed", (e) => {
+      if (typeof e.payload?.genre === "string") {
+        setCurrentGenre(e.payload.genre);
+      }
+    }).then((fn) => { unlistenGenre = fn; });
+
     return () => {
       if (unlistenGains) unlistenGains();
       if (unlistenEnabled) unlistenEnabled();
       if (unlistenAutoGenre) unlistenAutoGenre();
+      if (unlistenGenre) unlistenGenre();
     };
   }, []);
 
@@ -142,6 +165,7 @@ const StandaloneEqualizer: React.FC = () => {
         isEnabled={isEnabled}
         onToggleEnabled={handleToggleEnabled}
         isAutoGenre={isAutoGenre}
+        currentGenre={currentGenre}
         onToggleAutoGenre={handleToggleAutoGenre}
       />
     </div>
