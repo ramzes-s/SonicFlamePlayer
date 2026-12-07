@@ -292,6 +292,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [pluginNotice, setPluginNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [confirmRemovePlugin, setConfirmRemovePlugin] = useState<DiscoveredPluginDto | null>(null);
 
+  useEffect(() => {
+    if (!pluginNotice) return;
+    const timer = window.setTimeout(() => {
+      setPluginNotice(null);
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [pluginNotice]);
+
   // App Updates state
   const [updateState, setUpdateState] = useState<AppUpdateStateDto | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
@@ -1341,8 +1349,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="settings-checkbox"
                   />
                   <div className="settings-checkbox-text">
-                    <span className="settings-label">Показывать битрейт и бейджи качества в плейлисте</span>
-                    <span className="settings-subtext">Отображает Lossless / FLAC / 320k в списке треков</span>
+                    <span className="settings-label">Показывать битрейт в плейлисте</span>
+                    <span className="settings-subtext">Отображает битрейт трека (кбит/с) в списке треков</span>
                   </div>
                 </label>
               </div>
@@ -1376,7 +1384,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {pluginNotice && (
-                  <div className={`settings-plugin-notice ${pluginNotice.isError ? "is-error" : ""}`}>
+                  <div
+                    className={`settings-plugin-notice ${pluginNotice.isError ? "is-error" : ""}`}
+                    onClick={() => setPluginNotice(null)}
+                    role="button"
+                    tabIndex={0}
+                    title="Нажмите, чтобы скрыть уведомление"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setPluginNotice(null);
+                      }
+                    }}
+                  >
                     {pluginNotice.text}
                   </div>
                 )}
@@ -1970,7 +1990,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="about-copyright">
-                  © 2026 SonicFlame Team. Разработано для ценителей безупречного звука и мгновенной скорости.
+                  © 2026 ramzes. Разработано для ценителей безупречного звука и мгновенной скорости.
                 </div>
               </div>
             )}

@@ -437,9 +437,14 @@ pub fn update_plugin_from_file(
     validate_plugin_id(&bundle.manifest.name)?;
 
     if bundle.manifest.name != target_name {
+        let found_label = if bundle.manifest.display_name.trim().is_empty() {
+            bundle.manifest.name.as_str()
+        } else {
+            bundle.manifest.display_name.as_str()
+        };
         return Err(format!(
-            "Выбран другой плагин («{}» вместо «{}»). Для установки нового используйте «Добавить плагин».",
-            bundle.manifest.name, target_name
+            "Файл плагина не соответствует: выбран «{}» ({}) вместо «{}». Обновление отменено.",
+            found_label, bundle.manifest.name, target_name
         ));
     }
 
@@ -855,5 +860,45 @@ mod tests {
             ..dup
         };
         assert!(is_music_downloader_manifest(&explicit_flag));
+    }
+
+    #[test]
+    fn test_update_plugin_rejects_mismatched_manifest() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::init_schema(&conn).unwrap();
+
+        let other_bundle = SfpPluginBundle {
+            manifest: PluginManifest {
+                name: "other_plugin".into(),
+                display_name: "Other Plugin".into(),
+                author: "Tester".into(),
+                version: "2.0.0".into(),
+                entry: "other_plugin".into(),
+                description: String::new(),
+                settings_page: false,
+                window_width: 800,
+                window_height: 600,
+                permissions: vec![],
+                requires: vec![],
+                sidebar_icon_svg: None,
+                exclusive_audio: false,
+            },
+            secrets: HashMap::new(),
+            assets: HashMap::new(),
+        };
+        let bytes = pack_sfp_bundle(&other_bundle).unwrap();
+        let tmp_file = std::env::temp_dir().join("sf_test_wrong_manifest.sfp");
+        std::fs::write(&tmp_file, bytes).unwrap();
+
+        let res = update_plugin_from_file(&conn, "expected_plugin", &tmp_file);
+        let _ = std::fs::remove_file(&tmp_file);
+
+        assert!(res.is_err());
+        let err = res.unwrap_err();
+        assert!(
+            err.contains("Файл плагина не соответствует"),
+            "unexpected error message: {}",
+            err
+        );
     }
 }

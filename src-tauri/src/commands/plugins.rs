@@ -96,7 +96,8 @@ pub fn update_plugin_cmd(
 ) -> Result<Option<DiscoveredPlugin>, String> {
     let file = rfd::FileDialog::new()
         .add_filter("SonicFlame Plugin (*.sfp)", &["sfp"])
-        .set_title("Выберите новую версию плагина (.sfp)")
+        .set_file_name(format!("{}.sfp", name))
+        .set_title(format!("Выберите файл обновления для «{}» (.sfp)", name))
         .pick_file();
 
     let Some(path) = file else {

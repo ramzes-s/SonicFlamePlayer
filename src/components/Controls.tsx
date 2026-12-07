@@ -32,6 +32,8 @@ interface ControlsProps {
   onOpenSettings?: () => void;
   onFindSimilar?: () => void;
   hasUpdateBadge?: boolean;
+  visualizationSlot?: React.ReactNode;
+  onVisualizationAnchorReady?: (el: HTMLDivElement | null) => void;
 }
 
 export const Controls: React.FC<ControlsProps> = ({
@@ -52,7 +54,17 @@ export const Controls: React.FC<ControlsProps> = ({
   onOpenSettings,
   onFindSimilar,
   hasUpdateBadge = false,
+  visualizationSlot,
+  onVisualizationAnchorReady,
 }) => {
+  const visualizationAnchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    onVisualizationAnchorReady?.(visualizationAnchorRef.current);
+    return () => {
+      onVisualizationAnchorReady?.(null);
+    };
+  }, [onVisualizationAnchorReady]);
   const prevVolumeRef = useRef<number>((() => {
     try {
       const saved = parseInt(localStorage.getItem("sf_prev_volume") || "", 10);
@@ -234,8 +246,16 @@ export const Controls: React.FC<ControlsProps> = ({
           </div>
         </button>
 
-        {/* Stretch filling the gap between transport cluster and volume */}
-        <div className="transport-stretch" />
+        {/* Invisible stretch container & DOM anchor reserved for future visualizations */}
+        <div
+          id="controls-visualization-anchor"
+          ref={visualizationAnchorRef}
+          className="transport-stretch controls-visualization-slot"
+          data-slot="transport-visualization"
+          aria-hidden={!visualizationSlot}
+        >
+          {visualizationSlot}
+        </div>
 
         {/* Volume controls */}
         <div className="volume-group">
