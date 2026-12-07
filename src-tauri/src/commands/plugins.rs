@@ -65,6 +65,7 @@ pub struct PluginUiBundleDto {
     pub window_width: u32,
     pub window_height: u32,
     pub permissions: Vec<String>,
+    pub mount_slot: Option<String>,
     pub ui_html: String,
 }
 
@@ -144,6 +145,7 @@ pub fn get_plugin_ui_bundle_cmd(
         window_width: runtime.manifest.window_width,
         window_height: runtime.manifest.window_height,
         permissions: runtime.manifest.permissions,
+        mount_slot: runtime.manifest.mount_slot,
         ui_html,
     })
 }

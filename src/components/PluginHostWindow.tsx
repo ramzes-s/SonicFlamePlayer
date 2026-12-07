@@ -4,6 +4,7 @@ import { WindowCloseIcon, YandexMusicIcon } from "../assets/icons";
 import { FolderBrowserModal } from "./FolderBrowserModal";
 import {
   PluginUiBundleDto,
+  VisualizerFrameDto,
   invokeCallPluginAction,
   invokeGetCurrentPlayingTrackInfo,
   invokeGetPluginUiBundle,
@@ -11,251 +12,15 @@ import {
   invokeShowInFolder,
   invokeStopPluginPreview,
 } from "../utils/audioBridge";
+import {
+  buildInjectedPluginHtml,
+  readCurrentThemeSnapshot,
+} from "../utils/pluginHtmlBridge";
 import "./PluginHostWindow.css";
 
 interface PluginHostWindowProps {
   pluginName: string;
   onClose: () => void;
-}
-
-const THEME_VAR_NAMES = [
-  "--sf-bg-base",
-  "--sf-bg-panel",
-  "--sf-bg-surface",
-  "--sf-bg-elevated",
-  "--sf-bg-input",
-  "--sf-bg-hover",
-  "--sf-bg-active",
-  "--sf-bg-overlay",
-  "--sf-bg-card",
-  "--sf-dropdown-bg",
-  "--sf-card-bg",
-  "--sf-card-border",
-  "--sf-card-shadow",
-  "--sf-backdrop-blur",
-  "--sf-text-primary",
-  "--sf-text-secondary",
-  "--sf-text-muted",
-  "--sf-text-dim",
-  "--sf-text-on-accent",
-  "--sf-text-danger",
-  "--sf-text-success",
-  "--sf-border-subtle",
-  "--sf-border-default",
-  "--sf-border-strong",
-  "--sf-pill-bg",
-  "--sf-pill-border",
-  "--sf-pill-text",
-  "--sf-pill-lossless-bg",
-  "--sf-pill-lossless-border",
-  "--sf-pill-lossless-text",
-  "--sf-radius-xs",
-  "--sf-radius-sm",
-  "--sf-radius-md",
-  "--sf-radius-lg",
-  "--sf-radius-pill",
-  "--sf-shadow-card",
-  "--sf-shadow-modal",
-  "--sf-scrollbar-thumb",
-  "--sf-scrollbar-thumb-hover",
-  "--sf-loader-track",
-  "--sf-loader-highlight",
-  "--sf-danger",
-  "--sf-danger-bg",
-  "--sf-danger-border",
-  "--sf-widget-bg",
-  "--sf-widget-card-bg",
-  "--sf-widget-card-border",
-  "--sf-widget-card-shadow",
-  "--sf-widget-card-radius",
-  "--sf-widget-control-bg",
-  "--sf-widget-control-border",
-  "--sf-widget-control-radius",
-  "--sf-widget-btn-bg",
-  "--sf-widget-btn-hover-bg",
-  "--sf-widget-btn-border",
-  "--sf-widget-btn-text",
-  "--sf-widget-transition",
-] as const;
-
-function collectThemeVars(): Record<string, string> {
-  const style = getComputedStyle(document.documentElement);
-  const vars: Record<string, string> = {};
-  for (const name of THEME_VAR_NAMES) {
-    const val = style.getPropertyValue(name).trim();
-    if (val) vars[name] = val;
-  }
-  return vars;
-}
-
-function buildInjectedPluginHtml(
-  rawHtml: string,
-  accent: string,
-  accentRgb: string,
-  colorScheme: string,
-  themeVars: Record<string, string>
-): string {
-  const varsCss = Object.entries(themeVars)
-    .map(([k, v]) => `    ${k}: ${v};`)
-    .join("\n");
-  const sdkInject = `
-<style>
-  :root {
-    color-scheme: ${colorScheme};
-    --accent-color: ${accent};
-    --accent-color-rgb: ${accentRgb};
-${varsCss}
-  }
-  * { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    background: var(--sf-widget-bg, transparent) !important;
-    color: var(--sf-text-primary, #f4f4f5);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  button, a, [role="button"], input, select, textarea {
-    transition: var(--sf-widget-transition, background-color 0.28s ease, background 0.28s ease, color 0.28s ease, border-color 0.28s ease, opacity 0.28s ease);
-    font-family: inherit;
-  }
-  /* Standardized Widget Elements */
-  .sf-card {
-    background: var(--sf-widget-card-bg);
-    border: var(--sf-widget-card-border);
-    box-shadow: var(--sf-widget-card-shadow);
-    border-radius: var(--sf-widget-card-radius);
-    backdrop-filter: var(--sf-backdrop-blur, none);
-    -webkit-backdrop-filter: var(--sf-backdrop-blur, none);
-  }
-  .sf-input, .sf-select {
-    background: var(--sf-widget-control-bg);
-    border: 1px solid var(--sf-widget-control-border);
-    border-radius: var(--sf-widget-control-radius);
-    color: var(--sf-text-primary);
-    outline: none;
-  }
-  .sf-btn {
-    background: var(--sf-widget-btn-bg);
-    border: 1px solid var(--sf-widget-btn-border);
-    border-radius: var(--sf-widget-control-radius);
-    color: var(--sf-widget-btn-text);
-    cursor: pointer;
-  }
-  .sf-btn:hover:not(:disabled) {
-    background: var(--sf-widget-btn-hover-bg);
-  }
-  .sf-btn-primary {
-    background: var(--accent-color, #fbbf24);
-    border: 1px solid transparent;
-    border-radius: var(--sf-widget-control-radius);
-    color: var(--sf-text-on-accent, #000000);
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .sf-badge {
-    background: var(--sf-pill-bg);
-    border: 1px solid var(--sf-pill-border);
-    color: var(--sf-pill-text);
-    border-radius: var(--sf-radius-xs, 4px);
-  }
-  *::-webkit-scrollbar { width: 2.5px !important; height: 2.5px !important; }
-  *::-webkit-scrollbar-track { background: transparent !important; }
-  *::-webkit-scrollbar-thumb { background: var(--sf-scrollbar-thumb, rgba(255, 255, 255, 0.16)) !important; border-radius: var(--sf-radius-xs, 0px) !important; }
-  *::-webkit-scrollbar-thumb:hover { background: var(--sf-scrollbar-thumb-hover, rgba(255, 255, 255, 0.32)) !important; }
-</style>
-<script>
-(function() {
-  var _seq = 1;
-  var _pending = {};
-  window.addEventListener("message", function(ev) {
-    var d = ev.data;
-    if (!d) return;
-    if (d.__sfp_theme) {
-      if (d.accent) document.documentElement.style.setProperty("--accent-color", d.accent);
-      if (d.accentRgb) document.documentElement.style.setProperty("--accent-color-rgb", d.accentRgb);
-      if (d.colorScheme) document.documentElement.style.colorScheme = d.colorScheme;
-      if (d.vars && typeof d.vars === "object") {
-        Object.keys(d.vars).forEach(function(k) {
-          document.documentElement.style.setProperty(k, d.vars[k]);
-        });
-      }
-      return;
-    }
-    if (!d.__sfp_res) return;
-    var entry = _pending[d.id];
-    if (!entry) return;
-    delete _pending[d.id];
-    if (d.ok) entry.resolve(d.data);
-    else entry.reject(new Error(d.error || "Plugin call failed"));
-  });
-
-  function sendPost(kind, payload) {
-    window.parent.postMessage({ __sfp_req: true, kind: kind, payload: payload }, "*");
-  }
-
-  window.SonicFlamePlugin = {
-    call: function(action, payload) {
-      var id = _seq++;
-      return new Promise(function(resolve, reject) {
-        _pending[id] = { resolve: resolve, reject: reject };
-        window.parent.postMessage({
-          __sfp_req: true,
-          kind: "call",
-          id: id,
-          action: action,
-          payload: payload === undefined ? {} : payload
-        }, "*");
-      });
-    },
-    player: {
-      playTrack: function(track) { sendPost("player_play_track", track); },
-      playArtist: function(artist) { sendPost("player_play_artist", { artist: artist }); },
-      playGenre: function(genre) { sendPost("player_play_genre", { genre: genre }); },
-      openFolder: function(folderPath, folderName) {
-        sendPost("player_open_folder", { folderPath: folderPath, folderName: folderName });
-      },
-      getCurrentTrack: function() {
-        var id = _seq++;
-        return new Promise(function(resolve, reject) {
-          _pending[id] = { resolve: resolve, reject: reject };
-          window.parent.postMessage({
-            __sfp_req: true,
-            kind: "player_get_current_track",
-            id: id,
-            payload: {}
-          }, "*");
-        });
-      }
-    },
-    host: {
-      showInFolder: function(filepath) { sendPost("show_in_folder", { filepath: filepath }); },
-      openExternalUrl: function(url) { sendPost("open_external_url", { url: url }); },
-      pickLibraryFolder: function(opts) {
-        var id = _seq++;
-        return new Promise(function(resolve, reject) {
-          _pending[id] = { resolve: resolve, reject: reject };
-          window.parent.postMessage({
-            __sfp_req: true,
-            kind: "pick_library_folder",
-            id: id,
-            payload: opts === undefined ? {} : opts
-          }, "*");
-        });
-      },
-      close: function() { sendPost("close_window", {}); }
-    }
-  };
-})();
-</script>`;
-
-  if (rawHtml.includes("</head>")) {
-    return rawHtml.replace("</head>", `${sdkInject}\n</head>`);
-  }
-  return `${sdkInject}\n${rawHtml}`;
 }
 
 export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, onClose }) => {
@@ -373,6 +138,12 @@ export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, 
           title: msg.payload?.title,
           initialFolderPath: msg.payload?.initialFolderPath,
         });
+      } else if (msg.kind === "plugin_event" && msg.payload?.name) {
+        emit("plugin-custom-event", {
+          pluginName,
+          name: String(msg.payload.name),
+          data: msg.payload.data,
+        }).catch(() => {});
       } else if (msg.kind === "close_window") {
         if (perms.has("player:play")) {
           invokeStopPluginPreview().catch(() => {});
@@ -391,13 +162,9 @@ export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, 
   }, [bundle, pluginName, onClose]);
 
   const syncIframeTheme = useCallback(() => {
-    const style = getComputedStyle(document.documentElement);
-    const accent = style.getPropertyValue("--accent-color").trim() || "#fbbf24";
-    const accentRgb = style.getPropertyValue("--accent-color-rgb").trim() || "251, 191, 36";
-    const colorScheme = style.colorScheme === "light" ? "light" : "dark";
-    const vars = collectThemeVars();
+    const snap = readCurrentThemeSnapshot();
     iframeRef.current?.contentWindow?.postMessage(
-      { __sfp_theme: true, accent, accentRgb, colorScheme, vars },
+      { __sfp_theme: true, ...snap },
       "*"
     );
   }, []);
@@ -433,14 +200,29 @@ export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, 
     };
   }, [syncIframeTheme]);
 
+  useEffect(() => {
+    if (!bundle?.permissions?.includes("audio:visualizer")) return;
+    let active = true;
+    let unlistenVis: (() => void) | undefined;
+    listen<VisualizerFrameDto>("visualizer-frame", (event) => {
+      if (!active) return;
+      iframeRef.current?.contentWindow?.postMessage(
+        { __sfp_visualizer: true, frame: event.payload },
+        "*"
+      );
+    }).then((fn) => {
+      if (!active) fn();
+      else unlistenVis = fn;
+    });
+    return () => {
+      active = false;
+      if (unlistenVis) unlistenVis();
+    };
+  }, [bundle]);
+
   const wrappedHtml = useMemo(() => {
     if (!bundle?.ui_html) return "";
-    const style = getComputedStyle(document.documentElement);
-    const accent = style.getPropertyValue("--accent-color").trim() || "#fbbf24";
-    const accentRgb = style.getPropertyValue("--accent-color-rgb").trim() || "251, 191, 36";
-    const colorScheme = style.colorScheme === "light" ? "light" : "dark";
-    const vars = collectThemeVars();
-    return buildInjectedPluginHtml(bundle.ui_html, accent, accentRgb, colorScheme, vars);
+    return buildInjectedPluginHtml(bundle.ui_html, readCurrentThemeSnapshot(), null);
   }, [bundle]);
 
   return (

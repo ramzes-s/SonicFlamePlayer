@@ -373,6 +373,7 @@ export interface DiscoveredPluginDto {
   is_packed?: boolean;
   folder_path: string;
   sidebar_icon_svg?: string | null;
+  mount_slot?: string | null;
 }
 
 export interface PluginUiBundleDto {
@@ -383,6 +384,7 @@ export interface PluginUiBundleDto {
   window_width: number;
   window_height: number;
   permissions: string[];
+  mount_slot?: string | null;
   ui_html: string;
 }
 
@@ -435,6 +437,22 @@ export async function invokeStopPluginPreview(): Promise<void> {
 
 export async function invokeOpenPluginsFolder(): Promise<void> {
   await invoke("open_plugins_folder_cmd");
+}
+
+export interface VisualizerFrameDto {
+  bands: number[];
+  bass: number;
+  mid: number;
+  high: number;
+  rms: number;
+  beat: number;
+  playing: boolean;
+}
+
+export async function invokeSetVisualizerActive(active: boolean): Promise<void> {
+  try {
+    await invoke("set_visualizer_active_cmd", { active });
+  } catch {}
 }
 
 export interface DeezerTrackDto {

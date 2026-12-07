@@ -65,6 +65,8 @@ pub struct PluginManifest {
     pub sidebar_icon_svg: Option<String>,
     #[serde(default)]
     pub exclusive_audio: bool,
+    #[serde(default)]
+    pub mount_slot: Option<String>,
 }
 
 /// Determines whether an `.sfp` plugin downloads external music or uses exclusive audio playback,
@@ -112,6 +114,7 @@ pub struct DiscoveredPlugin {
     pub is_packed: bool,
     pub folder_path: String,
     pub sidebar_icon_svg: Option<String>,
+    pub mount_slot: Option<String>,
 }
 
 #[derive(Clone)]
@@ -326,6 +329,7 @@ fn manifest_to_discovered(
         is_packed: true,
         folder_path: location.to_string_lossy().to_string(),
         sidebar_icon_svg: manifest.sidebar_icon_svg.clone(),
+        mount_slot: manifest.mount_slot.clone(),
     }
 }
 
@@ -817,6 +821,7 @@ mod tests {
             requires: vec![],
             sidebar_icon_svg: None,
             exclusive_audio: false,
+            mount_slot: None,
         };
         assert!(is_music_downloader_manifest(&ym));
 
@@ -834,6 +839,7 @@ mod tests {
             requires: vec![],
             sidebar_icon_svg: None,
             exclusive_audio: false,
+            mount_slot: None,
         };
         assert!(is_music_downloader_manifest(&custom_net_audio));
 
@@ -851,6 +857,7 @@ mod tests {
             requires: vec![],
             sidebar_icon_svg: None,
             exclusive_audio: false,
+            mount_slot: None,
         };
         assert!(!is_music_downloader_manifest(&dup));
 
@@ -882,6 +889,7 @@ mod tests {
                 requires: vec![],
                 sidebar_icon_svg: None,
                 exclusive_audio: false,
+                mount_slot: None,
             },
             secrets: HashMap::new(),
             assets: HashMap::new(),

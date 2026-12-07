@@ -374,3 +374,9 @@ pub fn set_audio_output_device_cmd(
     crate::plugins::wasm_host::sync_preview_output_device(normalized);
     Ok(())
 }
+
+#[tauri::command]
+pub fn set_visualizer_active_cmd(state: State<'_, AppState>, active: bool) -> Result<(), String> {
+    state.player.set_visualizer_active(active);
+    Ok(())
+}

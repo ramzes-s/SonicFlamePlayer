@@ -1888,7 +1888,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <h2 className="about-title">SonicFlame Player</h2>
                     <div className="about-version-row">
                       <span className="about-version">
-                        Версия {stats?.app_version || updateState?.current_version || "0.4.9"} (Native Rust Core Edition)
+                        Версия {stats?.app_version || updateState?.current_version || "0.4.10"} (Native Rust Core Edition)
                       </span>
                       <button
                         type="button"
@@ -1932,7 +1932,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-spec-grid">
                   <div className="about-spec-item">
                     <span className="spec-k">Версия приложения</span>
-                    <span className="spec-v">{stats?.app_version || "0.4.9"}</span>
+                    <span className="spec-v">{stats?.app_version || "0.4.10"}</span>
                   </div>
                   <div className="about-spec-item">
                     <span className="spec-k">Версия базы данных</span>

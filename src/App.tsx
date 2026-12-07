@@ -28,6 +28,7 @@ import { FirstLaunchModal } from "./components/FirstLaunchModal";
 import { TagEditorModal, parseGenreList } from "./components/TagEditorModal";
 import { PlaylistsModal } from "./components/PlaylistsModal";
 import { SettingsModal } from "./components/SettingsModal";
+import { EmbeddedPluginSlot } from "./components/EmbeddedPluginSlot";
 import { Track, SidebarTab } from "./types";
 import { listen, emit } from "@tauri-apps/api/event";
 import { AccentSoftenMode, normalizeSoftenMode, softenAccentColor } from "./utils/colorExtractor";
@@ -2273,6 +2274,18 @@ export const App: React.FC = () => {
         onOpenSettings={handleOpenSettings}
         onFindSimilar={handleFindSimilar}
         hasUpdateBadge={hasUpdateBadge}
+        visualizationSlot={(() => {
+          const visPlugin = pluginsList.find(
+            (p) => p.is_enabled && p.has_ui && p.mount_slot === "transport-visualization"
+          );
+          return visPlugin ? (
+            <EmbeddedPluginSlot
+              key={visPlugin.name}
+              pluginName={visPlugin.name}
+              mountSlot="transport-visualization"
+            />
+          ) : undefined;
+        })()}
       />
 
       <button

@@ -19,6 +19,7 @@ use super::dsp::{CrossfadeConfig, Crossfader, Equalizer};
 use super::types::{
     AudioCommand, AudioOutputDeviceInfo, LoudnessNormalizationMode, PlaybackState, PlaybackStatus,
 };
+use super::visualizer::VisualizerTap;
 
 const MAX_AUDIO_LOG_BYTES: u64 = 256 * 1024;
 
@@ -65,6 +66,7 @@ pub struct AudioPlayer {
     active_output_device: Arc<Mutex<Option<String>>>,
     device_change_seq: Arc<AtomicU64>,
     audio_thread_handle: Arc<Mutex<Option<thread::Thread>>>,
+    visualizer_tap: Arc<VisualizerTap>,
 }
 
 pub fn normalize_device_id(raw: Option<String>) -> Option<String> {
@@ -212,6 +214,7 @@ struct AudioEngineCore {
     shared_track_ended: Arc<AtomicBool>,
     shared_track_end_seq: Arc<AtomicU64>,
     shared_filepath: Arc<Mutex<Option<String>>>,
+    visualizer_tap: Arc<VisualizerTap>,
 }
 
 impl AudioEngineCore {
@@ -518,6 +521,10 @@ impl AudioEngineCore {
         let gain_slew = (1.0 / (0.025 * self.sample_rate.max(8000.0))).clamp(1e-4, 1.0);
 
         let channels = out_channels.max(1);
+        let vis_active = is_playing && self.visualizer_tap.is_active();
+        if vis_active {
+            self.visualizer_tap.set_sample_rate(self.sample_rate as u32);
+        }
         let mut samples_rendered: u64 = 0;
         let mut block_in_peak: f32 = 0.0;
         let mut block_out_peak: f32 = 0.0;
@@ -621,6 +628,11 @@ impl AudioEngineCore {
             let current_vol = vol * self.fade_mult;
             let final_l = soft_limit(eq_l * current_vol);
             let final_r = soft_limit(eq_r * current_vol);
+
+            if vis_active {
+                self.visualizer_tap
+                    .push_sample((eq_l + eq_r) * 0.5 * self.fade_mult);
+            }
 
             block_out_peak = block_out_peak.max(final_l.abs()).max(final_r.abs());
 
@@ -806,6 +818,7 @@ impl AudioPlayer {
         let active_output_device = Arc::new(Mutex::new(None));
         let device_change_seq = Arc::new(AtomicU64::new(0));
         let audio_thread_handle = Arc::new(Mutex::new(None));
+        let visualizer_tap = Arc::new(VisualizerTap::new(initial_sr));
 
         let engine = Arc::new(Mutex::new(AudioEngineCore {
             command_rx,
@@ -848,6 +861,7 @@ impl AudioPlayer {
             shared_track_ended: Arc::clone(&track_ended),
             shared_track_end_seq: Arc::clone(&track_end_seq),
             shared_filepath: Arc::clone(&active_filepath),
+            visualizer_tap: Arc::clone(&visualizer_tap),
         }));
 
         let thread_sr_atomic = Arc::clone(&target_sample_rate);
@@ -1010,6 +1024,7 @@ impl AudioPlayer {
             active_output_device,
             device_change_seq,
             audio_thread_handle,
+            visualizer_tap,
         })
     }
 
@@ -1180,6 +1195,14 @@ impl AudioPlayer {
             false
         }
     }
+
+    pub fn visualizer_tap(&self) -> Arc<VisualizerTap> {
+        Arc::clone(&self.visualizer_tap)
+    }
+
+    pub fn set_visualizer_active(&self, active: bool) {
+        self.visualizer_tap.set_active(active);
+    }
 }
 
 #[cfg(test)]
@@ -1251,6 +1274,7 @@ mod tests {
             shared_track_ended: Arc::new(AtomicBool::new(false)),
             shared_track_end_seq: Arc::new(AtomicU64::new(0)),
             shared_filepath: Arc::new(Mutex::new(None)),
+            visualizer_tap: Arc::new(VisualizerTap::new(44100)),
         };
 
         // Even if crossfader is enabled while state was Paused, fade_mode/fade_mult must recover (never stuck at 0.0)
@@ -1339,6 +1363,7 @@ mod tests {
             shared_track_ended: Arc::new(AtomicBool::new(false)),
             shared_track_end_seq: Arc::new(AtomicU64::new(0)),
             shared_filepath: Arc::new(Mutex::new(None)),
+            visualizer_tap: Arc::new(VisualizerTap::new(44100)),
         }
     }
 

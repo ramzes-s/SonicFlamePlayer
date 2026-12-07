@@ -50,6 +50,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             web_server.set_app_bridge(std::sync::Arc::new(TauriWebBridge(app.handle().clone())));
+            audio::spawn_visualizer_worker(app.handle().clone(), player.clone());
             if let Ok(conn) = db.get() {
                 // Restore loudness normalization mode on startup (enabled for all by default; fallback to legacy bool key)
                 let norm_mode = if let Some(mode_str) =
@@ -307,6 +308,7 @@ pub fn run() {
             commands::increment_track_play_count_cmd,
             commands::get_audio_devices_cmd,
             commands::set_audio_output_device_cmd,
+            commands::set_visualizer_active_cmd,
             // Library & Playlists
             commands::pick_folder_cmd,
             commands::start_background_scan_cmd,
