@@ -182,6 +182,8 @@ struct AudioEngineCore {
     sample_rate: f32,
     primary_decoder: Option<AudioDecoder>,
     secondary_decoder: Option<AudioDecoder>,
+    primary_played_samples: u64,
+    secondary_played_samples: u64,
     primary_norm_gain: f32,
     primary_norm_gain_quiet: f32,
     secondary_norm_gain: f32,
@@ -242,14 +244,25 @@ impl AudioEngineCore {
         self.silence_reported_for_track = false;
         *self.shared_filepath.lock() = Some(path.clone());
 
-        let currently_audible = *self.shared_state.lock() == PlaybackState::Playing
-            && self.fade_mode != 2
-            && self.fade_mult > 0.05;
+        let prev_was_playing = *self.shared_state.lock() == PlaybackState::Playing;
+        let currently_audible = prev_was_playing
+            && self.fade_mode == 0
+            && self.fade_mult >= 0.99;
 
-        // Only crossfade when the previous track is actively playing and audible.
-        // If paused or faded out (fade_mult == 0.0), replace directly and reset fade_mult so audio is never stuck muted!
-        if self.primary_decoder.is_some() && self.crossfader.is_enabled() && currently_audible {
+        let min_played_for_crossfade = (cf_dur * self.sample_rate.max(1.0)) as u64;
+        // Crossfade only if the outgoing track has finished any prior transition/fade-in
+        // and played continuously for at least one crossfade duration.
+        // Otherwise replace directly with a Fade IN so interrupted tracks never replay stale fade-outs.
+        let can_crossfade = self.primary_decoder.is_some()
+            && self.crossfader.is_enabled()
+            && currently_audible
+            && !self.crossfader.is_active()
+            && self.secondary_decoder.is_none()
+            && self.primary_played_samples >= min_played_for_crossfade;
+
+        if can_crossfade {
             self.secondary_decoder = Some(decoder);
+            self.secondary_played_samples = 0;
             self.secondary_norm_gain = clean_gain;
             self.secondary_norm_gain_quiet = clean_gain_quiet;
             self.current_secondary_norm_gain = eff_gain;
@@ -257,8 +270,11 @@ impl AudioEngineCore {
             self.fade_mode = 0;
             self.fade_mult = 1.0;
         } else {
+            let skipped_crossfade_while_playing = self.crossfader.is_enabled() && prev_was_playing;
             self.primary_decoder = Some(decoder);
             self.secondary_decoder = None;
+            self.primary_played_samples = 0;
+            self.secondary_played_samples = 0;
             self.primary_norm_gain = clean_gain;
             self.primary_norm_gain_quiet = clean_gain_quiet;
             self.current_primary_norm_gain = eff_gain;
@@ -269,9 +285,16 @@ impl AudioEngineCore {
             self.equalizer.reset();
 
             let f_dur = *self.shared_fade_dur.lock();
-            if f_dur > 0.05 {
+            let fade_in_sec = if f_dur > 0.05 {
+                f_dur
+            } else if skipped_crossfade_while_playing {
+                0.25
+            } else {
+                0.0
+            };
+            if fade_in_sec > 0.05 {
                 self.fade_mode = 1;
-                self.fade_step = 1.0 / (f_dur * self.sample_rate).max(1.0);
+                self.fade_step = 1.0 / (fade_in_sec * self.sample_rate).max(1.0);
                 self.fade_mult = 0.0;
             } else {
                 self.fade_mode = 0;
@@ -394,6 +417,8 @@ impl AudioEngineCore {
                 AudioCommand::Stop => {
                     self.primary_decoder = None;
                     self.secondary_decoder = None;
+                    self.primary_played_samples = 0;
+                    self.secondary_played_samples = 0;
                     self.primary_norm_gain = 1.0;
                     self.primary_norm_gain_quiet = 1.0;
                     self.secondary_norm_gain = 1.0;
@@ -423,6 +448,8 @@ impl AudioEngineCore {
                         self.current_secondary_norm_gain = 1.0;
                         self.crossfader.stop_crossfade();
                     }
+                    self.primary_played_samples = 0;
+                    self.secondary_played_samples = 0;
                     self.silent_frames_streak = 0;
                     if let Some(ref mut dec) = self.primary_decoder {
                         match dec.seek(time_ms) {
@@ -531,6 +558,15 @@ impl AudioEngineCore {
             let a_sample = self.primary_decoder.as_mut().and_then(|dec| dec.next_sample());
             let b_sample = self.secondary_decoder.as_mut().and_then(|dec| dec.next_sample());
 
+            if is_playing && self.fade_mode != 2 {
+                if a_sample.is_some() {
+                    self.primary_played_samples = self.primary_played_samples.saturating_add(1);
+                }
+                if self.crossfader.is_active() && b_sample.is_some() {
+                    self.secondary_played_samples = self.secondary_played_samples.saturating_add(1);
+                }
+            }
+
             let (raw_a_l, raw_a_r) = a_sample.unwrap_or((0.0, 0.0));
             let (raw_b_l, raw_b_r) = b_sample.unwrap_or((0.0, 0.0));
             let a_l = raw_a_l * self.current_primary_norm_gain;
@@ -546,6 +582,8 @@ impl AudioEngineCore {
 
             if cf_finished && self.secondary_decoder.is_some() {
                 self.primary_decoder = self.secondary_decoder.take();
+                self.primary_played_samples = self.secondary_played_samples;
+                self.secondary_played_samples = 0;
                 self.primary_norm_gain = self.secondary_norm_gain;
                 self.primary_norm_gain_quiet = self.secondary_norm_gain_quiet;
                 self.current_primary_norm_gain = self.current_secondary_norm_gain;
@@ -775,6 +813,8 @@ impl AudioPlayer {
             sample_rate: initial_sr as f32,
             primary_decoder: None,
             secondary_decoder: None,
+            primary_played_samples: 0,
+            secondary_played_samples: 0,
             primary_norm_gain: 1.0,
             primary_norm_gain_quiet: 1.0,
             secondary_norm_gain: 1.0,
@@ -1175,6 +1215,8 @@ mod tests {
             sample_rate: 44100.0,
             primary_decoder: None,
             secondary_decoder: None,
+            primary_played_samples: 0,
+            secondary_played_samples: 0,
             primary_norm_gain: 1.0,
             primary_norm_gain_quiet: 1.0,
             secondary_norm_gain: 1.0,
@@ -1225,6 +1267,151 @@ mod tests {
             core.fade_mult = (core.fade_mult + core.fade_step).min(1.0);
         }
         assert!(core.fade_mult > 0.99, "fade_mult must ramp back to 1.0");
+    }
+
+    fn write_test_wav(path: &std::path::Path, sample_rate: u32, duration_sec: f32, amplitude: i16) {
+        use std::io::Write;
+        let num_samples = (sample_rate as f32 * duration_sec) as u32;
+        let data_size = num_samples * 4; // stereo 16-bit
+        let mut f = std::fs::File::create(path).unwrap();
+        f.write_all(b"RIFF").unwrap();
+        f.write_all(&(36 + data_size).to_le_bytes()).unwrap();
+        f.write_all(b"WAVE").unwrap();
+        f.write_all(b"fmt ").unwrap();
+        f.write_all(&16u32.to_le_bytes()).unwrap();
+        f.write_all(&1u16.to_le_bytes()).unwrap(); // PCM
+        f.write_all(&2u16.to_le_bytes()).unwrap(); // stereo
+        f.write_all(&sample_rate.to_le_bytes()).unwrap();
+        f.write_all(&(sample_rate * 4).to_le_bytes()).unwrap();
+        f.write_all(&4u16.to_le_bytes()).unwrap();
+        f.write_all(&16u16.to_le_bytes()).unwrap();
+        f.write_all(b"data").unwrap();
+        f.write_all(&data_size.to_le_bytes()).unwrap();
+        let mut buf = Vec::with_capacity((num_samples as usize) * 4);
+        let amp_bytes = amplitude.to_le_bytes();
+        for _ in 0..(num_samples * 2) {
+            buf.extend_from_slice(&amp_bytes);
+        }
+        f.write_all(&buf).unwrap();
+    }
+
+    fn make_test_core(cf_dur: f32, fade_dur: f32) -> AudioEngineCore {
+        let (_tx, rx) = unbounded();
+        let (diag_tx, _diag_rx) = bounded(32);
+        AudioEngineCore {
+            command_rx: rx,
+            diag_tx,
+            sample_rate: 44100.0,
+            primary_decoder: None,
+            secondary_decoder: None,
+            primary_played_samples: 0,
+            secondary_played_samples: 0,
+            primary_norm_gain: 1.0,
+            primary_norm_gain_quiet: 1.0,
+            secondary_norm_gain: 1.0,
+            secondary_norm_gain_quiet: 1.0,
+            current_primary_norm_gain: 1.0,
+            current_secondary_norm_gain: 1.0,
+            equalizer: Equalizer::new(44100.0),
+            crossfader: Crossfader::new(
+                44100.0,
+                CrossfadeConfig {
+                    duration_seconds: cf_dur,
+                    enabled: cf_dur > 0.05,
+                },
+            ),
+            fade_mult: 1.0,
+            fade_mode: 0,
+            fade_step: 0.0,
+            sample_frac_acc: 0,
+            silent_frames_streak: 0,
+            silence_reported_for_track: false,
+            non_finite_resets: 0,
+            shared_state: Arc::new(Mutex::new(PlaybackState::Stopped)),
+            shared_pos: Arc::new(AtomicU64::new(0)),
+            shared_dur: Arc::new(AtomicU64::new(0)),
+            shared_vol: Arc::new(Mutex::new(1.0)),
+            shared_cf_dur: Arc::new(Mutex::new(cf_dur)),
+            shared_fade_dur: Arc::new(Mutex::new(fade_dur)),
+            shared_eq_en: Arc::new(AtomicBool::new(false)),
+            shared_eq_gains: Arc::new(Mutex::new([0.0; 10])),
+            shared_loudness_norm_mode: Arc::new(AtomicU8::new(LoudnessNormalizationMode::Off.as_u8())),
+            shared_track_ended: Arc::new(AtomicBool::new(false)),
+            shared_track_end_seq: Arc::new(AtomicU64::new(0)),
+            shared_filepath: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    #[test]
+    fn rapid_track_switches_fall_back_to_fade_in_instead_of_replaying_stale_crossfade() {
+        let dir = std::env::temp_dir().join("sf_cf_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let p1 = dir.join("t1.wav");
+        let p2 = dir.join("t2.wav");
+        let p3 = dir.join("t3.wav");
+        let p4 = dir.join("t4.wav");
+        let p5 = dir.join("t5.wav");
+        write_test_wav(&p1, 44100, 5.0, 4000);
+        write_test_wav(&p2, 44100, 5.0, 8000);
+        write_test_wav(&p3, 44100, 5.0, 12000);
+        write_test_wav(&p4, 44100, 5.0, 16000);
+        write_test_wav(&p5, 44100, 5.0, 20000);
+
+        let mut core = make_test_core(2.0, 0.4);
+        let mut buf = vec![0.0f32; 44100 * 2]; // 1.0s stereo
+
+        // 1. Start Track 1 -> clean direct install with Fade IN
+        let d1 = AudioDecoder::open(&p1, 44100).unwrap();
+        core.install_decoder("t1".into(), d1, 0, 5000, 1.0, 1.0);
+        assert!(!core.crossfader.is_active());
+        assert_eq!(core.fade_mode, 1);
+
+        // Play Track 1 for 2.5s (> 2.0s crossfade duration, Fade IN completes)
+        for _ in 0..2 {
+            core.render_block(&mut buf, 2, 44100, |s, v| *s = v);
+        }
+        let mut half_buf = vec![0.0f32; 22050 * 2];
+        core.render_block(&mut half_buf, 2, 44100, |s, v| *s = v);
+        assert_eq!(core.fade_mode, 0);
+        assert!(core.primary_played_samples >= 88200);
+
+        // 2. Switch to Track 2 -> Track 1 played enough, so normal crossfade starts
+        let d2 = AudioDecoder::open(&p2, 44100).unwrap();
+        core.install_decoder("t2".into(), d2, 0, 5000, 1.0, 1.0);
+        assert!(core.crossfader.is_active());
+        assert!(core.secondary_decoder.is_some());
+
+        // Render only 0.5s (crossfade 1->2 still active!)
+        core.render_block(&mut half_buf, 2, 44100, |s, v| *s = v);
+        assert!(core.crossfader.is_active());
+
+        // 3. Rapid switch to Track 3 mid-crossfade -> MUST abort crossfade and use Fade IN on Track 3
+        let d3 = AudioDecoder::open(&p3, 44100).unwrap();
+        core.install_decoder("t3".into(), d3, 0, 5000, 1.0, 1.0);
+        assert!(!core.crossfader.is_active(), "must NOT restart stale crossfade on mid-crossfade switch");
+        assert!(core.secondary_decoder.is_none(), "old track must be dropped immediately");
+        assert_eq!(core.fade_mode, 1, "new track must enter Fade IN");
+        assert_eq!(core.fade_mult, 0.0);
+
+        // 4. Switch after only 1.0s on Track 3 (< 2.0s crossfade duration) -> MUST use Fade IN, not crossfade
+        core.render_block(&mut buf, 2, 44100, |s, v| *s = v);
+        let d4 = AudioDecoder::open(&p4, 44100).unwrap();
+        core.install_decoder("t4".into(), d4, 0, 5000, 1.0, 1.0);
+        assert!(!core.crossfader.is_active(), "track played < cf_dur must not crossfade");
+        assert!(core.secondary_decoder.is_none());
+        assert_eq!(core.fade_mode, 1);
+
+        // 5. Let Track 4 play for 2.5s (>= 2.0s) -> now switching to Track 5 SHOULD crossfade cleanly
+        for _ in 0..2 {
+            core.render_block(&mut buf, 2, 44100, |s, v| *s = v);
+        }
+        core.render_block(&mut half_buf, 2, 44100, |s, v| *s = v);
+        let d5 = AudioDecoder::open(&p5, 44100).unwrap();
+        core.install_decoder("t5".into(), d5, 0, 5000, 1.0, 1.0);
+        assert!(core.crossfader.is_active(), "cleanly played track >= cf_dur must crossfade");
+        assert!(core.secondary_decoder.is_some());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

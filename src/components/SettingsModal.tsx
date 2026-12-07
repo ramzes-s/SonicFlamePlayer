@@ -1724,7 +1724,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-hero">
                   <div className="about-hero-left">
                     <h2 className="about-title">SonicFlame Player</h2>
-                    <span className="about-version">Версия {stats?.app_version || "0.4.7"} (Native Rust Core Edition)</span>
+                    <span className="about-version">Версия {stats?.app_version || "0.4.8"} (Native Rust Core Edition)</span>
                   </div>
                   <img src={appIcon} alt="SonicFlame Player" className="about-app-icon" />
                 </div>
@@ -1736,7 +1736,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-spec-grid">
                   <div className="about-spec-item">
                     <span className="spec-k">Версия приложения</span>
-                    <span className="spec-v">{stats?.app_version || "0.4.7"}</span>
+                    <span className="spec-v">{stats?.app_version || "0.4.8"}</span>
                   </div>
                   <div className="about-spec-item">
                     <span className="spec-k">Версия базы данных</span>

@@ -23,7 +23,11 @@ const DEFAULT_COLOR: ExtractedColor = {
 const MIN_V = 0.85;
 const MIN_S = 0.70;
 const GRAY_THRESHOLD = 0.18;
-const GRAY_COVER_THRESHOLD = 0.05;
+const MIN_CHROMA = 0.075;
+const MIN_COLOR_V = 0.17;
+const MIN_COLOR_LUM = 0.015;
+const GRAY_COVER_THRESHOLD = 0.04;
+const HUE_BIN_COUNT = 36;
 
 function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
   r /= 255;
@@ -101,7 +105,7 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
 function boostColor(r: number, g: number, b: number): [number, number, number] {
   const [h, s, v] = rgbToHsv(r, g, b);
   if (s >= MIN_S && v >= MIN_V) {
-    return [r, g, b];
+    return [Math.round(r), Math.round(g), Math.round(b)];
   }
   const newS = Math.max(s, MIN_S);
   const newV = Math.max(v, MIN_V);
@@ -263,8 +267,9 @@ export function softenAccentColor(hex: string, mode: AccentSoftenMode = "light")
 }
 
 /**
- * Analyze raw RGBA pixel buffer and extract vibrant accent RGB,
- * or return null when the cover is grayscale, black, white, or lacks dominant color.
+ * Analyze raw RGBA pixel buffer using perceptual hue-family clustering
+ * and extract vibrant accent RGB, or return null when the cover is
+ * grayscale, black, white, or lacks dominant chromatic color.
  */
 export function selectAccentRgbFromPixels(
   data: ArrayLike<number>,
@@ -272,59 +277,81 @@ export function selectAccentRgbFromPixels(
 ): [number, number, number] | null {
   if (!totalPixels || data.length < 4) return null;
 
-  const counts: Record<string, { r: number; g: number; b: number; count: number }> = {};
+  const bins = Array.from({ length: HUE_BIN_COUNT }, () => ({
+    weightSum: 0,
+    rSum: 0,
+    gSum: 0,
+    bSum: 0,
+  }));
+  let coloredCount = 0;
 
   for (let i = 0; i < data.length; i += 4) {
     const a = data[i + 3];
-    if (a < 128) continue; // skip transparent
+    if (a < 128) continue;
 
-    const r = Math.min(255, Math.round(data[i] / 8) * 8);
-    const g = Math.min(255, Math.round(data[i + 1] / 8) * 8);
-    const b = Math.min(255, Math.round(data[i + 2] / 8) * 8);
-    const key = `${r},${g},${b}`;
+    const r = Math.max(0, Math.min(255, data[i]));
+    const g = Math.max(0, Math.min(255, data[i + 1]));
+    const b = Math.max(0, Math.min(255, data[i + 2]));
 
-    if (!counts[key]) {
-      counts[key] = { r, g, b, count: 1 };
-    } else {
-      counts[key].count++;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const chroma = (max - min) / 255;
+    const v = max / 255;
+    const s = max > 0 ? (max - min) / max : 0;
+    const lum = relativeLuminance(r, g, b);
+
+    // Reject near-black, near-white, and low-chroma muddy shadows / compression noise
+    if (v <= MIN_COLOR_V || lum <= MIN_COLOR_LUM || chroma < MIN_CHROMA || s < GRAY_THRESHOLD) {
+      continue;
     }
+    if ((v >= 0.94 && s < 0.22) || lum >= 0.90) {
+      continue;
+    }
+
+    coloredCount++;
+    const [h] = rgbToHsv(r, g, b);
+    const binIdx = Math.floor(h * HUE_BIN_COUNT) % HUE_BIN_COUNT;
+    // Perceptual prominence weight without floor inflation so vivid visual elements beat dark fog
+    const weight = Math.pow(chroma, 1.6) * Math.pow(v, 1.1) * s;
+
+    bins[binIdx].weightSum += weight;
+    bins[binIdx].rSum += r * weight;
+    bins[binIdx].gSum += g * weight;
+    bins[binIdx].bSum += b * weight;
   }
 
-  const coloredEntries: {
-    r: number;
-    g: number;
-    b: number;
-    h: number;
-    s: number;
-    v: number;
-    count: number;
-  }[] = [];
-
-  for (const item of Object.values(counts)) {
-    const [h, s, v] = rgbToHsv(item.r, item.g, item.b);
-    const lum = relativeLuminance(item.r, item.g, item.b);
-    const isNearBlack = v <= 0.14 || lum <= 0.015;
-    const isNearWhite = (v >= 0.94 && s < 0.25) || lum >= 0.90;
-    if (!isNearBlack && !isNearWhite && s >= GRAY_THRESHOLD) {
-      coloredEntries.push({ ...item, h, s, v });
-    }
-  }
-
-  const coloredCount = coloredEntries.reduce((sum, e) => sum + e.count, 0);
-  const coloredFraction = coloredCount / totalPixels;
-
-  if (coloredFraction < GRAY_COVER_THRESHOLD || coloredEntries.length === 0) {
+  if (coloredCount / totalPixels < GRAY_COVER_THRESHOLD) {
     return null;
   }
 
-  coloredEntries.sort((a, b) => {
-    const scoreA = a.count * Math.max(a.s, 0.3) * Math.max(a.v, 0.4);
-    const scoreB = b.count * Math.max(b.s, 0.3) * Math.max(b.v, 0.4);
-    return scoreB - scoreA;
-  });
+  // Smooth over adjacent circular hue bins so gradients (fire, sunsets, neon) merge cleanly
+  let bestIdx = -1;
+  let bestWinScore = -1;
+  for (let i = 0; i < HUE_BIN_COUNT; i++) {
+    const prev = (i - 1 + HUE_BIN_COUNT) % HUE_BIN_COUNT;
+    const next = (i + 1) % HUE_BIN_COUNT;
+    const winScore = 0.45 * bins[prev].weightSum + bins[i].weightSum + 0.45 * bins[next].weightSum;
+    if (winScore > bestWinScore) {
+      bestWinScore = winScore;
+      bestIdx = i;
+    }
+  }
 
-  const best = coloredEntries[0];
-  const boosted = boostColor(best.r, best.g, best.b);
+  if (bestIdx < 0 || bins[bestIdx].weightSum <= 0) {
+    return null;
+  }
+
+  const prev = (bestIdx - 1 + HUE_BIN_COUNT) % HUE_BIN_COUNT;
+  const next = (bestIdx + 1) % HUE_BIN_COUNT;
+  const totalWeight =
+    0.5 * bins[prev].weightSum + bins[bestIdx].weightSum + 0.5 * bins[next].weightSum;
+  if (totalWeight <= 0) return null;
+
+  const avgR = (0.5 * bins[prev].rSum + bins[bestIdx].rSum + 0.5 * bins[next].rSum) / totalWeight;
+  const avgG = (0.5 * bins[prev].gSum + bins[bestIdx].gSum + 0.5 * bins[next].gSum) / totalWeight;
+  const avgB = (0.5 * bins[prev].bSum + bins[bestIdx].bSum + 0.5 * bins[next].bSum) / totalWeight;
+
+  const boosted = boostColor(avgR, avgG, avgB);
   const finalLum = relativeLuminance(boosted[0], boosted[1], boosted[2]);
   if (finalLum <= 0.015 || finalLum >= 0.94) {
     return null;
