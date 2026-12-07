@@ -1031,6 +1031,72 @@ export async function invokeSetAudioOutputDevice(deviceId: string | null): Promi
   }
 }
 
+export interface AvailableUpdateInfo {
+  version: string;
+  tag_name: string;
+  title: string;
+  notes: string;
+  published_at: string;
+  release_url: string;
+  setup_url: string | null;
+  setup_name: string | null;
+  setup_size: number | null;
+}
+
+export interface AppUpdateStateDto {
+  current_version: string;
+  has_update: boolean;
+  available: AvailableUpdateInfo | null;
+  last_check_at_ms: number | null;
+  last_manual_check_at_ms: number | null;
+  next_manual_check_at_ms: number | null;
+  next_background_check_at_ms: number | null;
+  rate_limited: boolean;
+  performed_network_check: boolean;
+  badge_dismissed: boolean;
+  error: string | null;
+}
+
+export interface UpdateDownloadProgressPayload {
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  percent: number | null;
+}
+
+export async function invokeGetCachedUpdateState(): Promise<AppUpdateStateDto | null> {
+  try {
+    return await invoke<AppUpdateStateDto>("get_cached_update_state_cmd");
+  } catch (err) {
+    console.warn("invokeGetCachedUpdateState error:", err);
+    return null;
+  }
+}
+
+export async function invokeCheckAppUpdate(isManual: boolean): Promise<AppUpdateStateDto | null> {
+  try {
+    return await invoke<AppUpdateStateDto>("check_app_update_cmd", { isManual });
+  } catch (err) {
+    console.warn("invokeCheckAppUpdate error:", err);
+    return null;
+  }
+}
+
+export async function invokeDismissUpdateBadge(version: string): Promise<AppUpdateStateDto | null> {
+  try {
+    return await invoke<AppUpdateStateDto>("dismiss_update_badge_cmd", { version });
+  } catch (err) {
+    console.warn("invokeDismissUpdateBadge error:", err);
+    return null;
+  }
+}
+
+export async function invokeDownloadAndRunUpdate(url: string, fileName?: string): Promise<string> {
+  return await invoke<string>("download_and_run_update_cmd", {
+    url,
+    fileName: fileName || null,
+  });
+}
+
 
 
 

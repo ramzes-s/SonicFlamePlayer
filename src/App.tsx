@@ -73,6 +73,10 @@ import {
   invokeStartBackgroundScan,
   ScanProgressPayload,
   invokeSetAudioOutputDevice,
+  AppUpdateStateDto,
+  invokeGetCachedUpdateState,
+  invokeCheckAppUpdate,
+  invokeDismissUpdateBadge,
 } from "./utils/audioBridge";
 import "./App.css";
 
@@ -144,6 +148,8 @@ export const App: React.FC = () => {
   const [similarityPrecision, setSimilarityPrecision] = useState<number>(20);
   const [languageFilter, setLanguageFilter] = useState<string>("off");
   const [miniWidgetOnMinimize, setMiniWidgetOnMinimize] = useState<boolean>(false);
+  const [hasUpdateBadge, setHasUpdateBadge] = useState<boolean>(false);
+  const pendingUpdateVersionRef = useRef<string | null>(null);
 
   // Main window lock state while a music downloader plugin window is active
   const [mainLockState, setMainLockState] = useState<{
@@ -335,6 +341,42 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
       if (startupScanTimer) clearTimeout(startupScanTimer);
+    };
+  }, []);
+
+  // Background GitHub release check on startup (3d interval, 9d if update already pending)
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let unlistenUpdate: (() => void) | undefined;
+
+    const applyUpdateDto = (dto: AppUpdateStateDto | null | undefined) => {
+      if (cancelled || !dto) return;
+      pendingUpdateVersionRef.current = dto.available?.version ?? null;
+      setHasUpdateBadge(Boolean(dto.has_update && dto.available && !dto.badge_dismissed));
+    };
+
+    invokeGetCachedUpdateState().then(applyUpdateDto);
+    listen<AppUpdateStateDto>("app-update-state-changed", (e) => {
+      applyUpdateDto(e.payload);
+    }).then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unlistenUpdate = fn;
+      }
+    });
+
+    timer = setTimeout(() => {
+      if (!cancelled) {
+        invokeCheckAppUpdate(false).then(applyUpdateDto);
+      }
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (unlistenUpdate) unlistenUpdate();
     };
   }, []);
 
@@ -1198,6 +1240,10 @@ export const App: React.FC = () => {
   }, [displayedAccentColor]);
 
   const handleOpenSettings = () => {
+    if (hasUpdateBadge && pendingUpdateVersionRef.current) {
+      setHasUpdateBadge(false);
+      void invokeDismissUpdateBadge(pendingUpdateVersionRef.current);
+    }
     invokeOpenSubwindow("settings-window", "Настройки", "index.html?window=settings&accent=" + encodeURIComponent(displayedAccentColor), 860, 560);
   };
 
@@ -2226,15 +2272,18 @@ export const App: React.FC = () => {
         onToggleFavorite={() => handleToggleFavorite()}
         onOpenSettings={handleOpenSettings}
         onFindSimilar={handleFindSimilar}
+        hasUpdateBadge={hasUpdateBadge}
       />
 
       <button
         type="button"
         className="forest-corner-settings-btn"
         onClick={handleOpenSettings}
-        aria-label="Настройки"
+        aria-label={hasUpdateBadge ? "Настройки (доступно обновление)" : "Настройки"}
+        title={hasUpdateBadge ? "Настройки • Доступно обновление" : "Настройки"}
       >
         <SettingsIcon size={20} color="currentColor" />
+        {hasUpdateBadge && <span className="settings-update-dot" aria-hidden="true" />}
       </button>
 
       {/* 4. Modal 10-Band Equalizer */}

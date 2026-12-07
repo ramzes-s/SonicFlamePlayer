@@ -985,6 +985,11 @@ html[data-theme="forest-ash"] .forest-corner-settings-btn:hover {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 0 12px rgba(16, 185, 129, 0.42);
 }
 
+html[data-theme="forest-ash"] .forest-corner-settings-btn .settings-update-dot {
+  top: 5px;
+  right: 5px;
+}
+
 /* Compact Ash-Glass Metadata Card below Vinyl */
 html[data-theme="forest-ash"] .track-details {
   margin-top: 12px;

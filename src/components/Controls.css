@@ -96,6 +96,7 @@
 }
 
 .ctrl-btn {
+  position: relative;
   background: transparent;
   border: none;
   color: var(--sf-controls-color, var(--sf-text-primary));
@@ -106,6 +107,18 @@
   justify-content: center;
   border-radius: 50%;
   transition: opacity 0.28s ease, background 0.28s ease, color 0.28s ease;
+}
+
+.settings-update-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--accent-color, #fbbf24);
+  box-shadow: 0 0 6px var(--accent-glow, rgba(251, 191, 36, 0.7));
+  pointer-events: none;
 }
 
 .ctrl-btn:hover {

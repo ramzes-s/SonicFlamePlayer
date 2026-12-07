@@ -386,6 +386,11 @@ pub fn run() {
             commands::get_local_ip_cmd,
             commands::sync_web_server_state_cmd,
             commands::open_external_url_cmd,
+            // App Updates
+            commands::get_cached_update_state_cmd,
+            commands::check_app_update_cmd,
+            commands::dismiss_update_badge_cmd,
+            commands::download_and_run_update_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

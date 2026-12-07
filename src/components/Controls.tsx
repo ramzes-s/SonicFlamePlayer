@@ -31,6 +31,7 @@ interface ControlsProps {
   onToggleFavorite: () => void;
   onOpenSettings?: () => void;
   onFindSimilar?: () => void;
+  hasUpdateBadge?: boolean;
 }
 
 export const Controls: React.FC<ControlsProps> = ({
@@ -50,6 +51,7 @@ export const Controls: React.FC<ControlsProps> = ({
   onToggleFavorite,
   onOpenSettings,
   onFindSimilar,
+  hasUpdateBadge = false,
 }) => {
   const prevVolumeRef = useRef<number>((() => {
     try {
@@ -138,9 +140,11 @@ export const Controls: React.FC<ControlsProps> = ({
         <button
           className="ctrl-btn settings"
           onClick={onOpenSettings}
-          aria-label="Настройки"
+          aria-label={hasUpdateBadge ? "Настройки (доступно обновление)" : "Настройки"}
+          title={hasUpdateBadge ? "Настройки • Доступно обновление" : "Настройки"}
         >
           <SettingsIcon size={24} color="currentColor" />
+          {hasUpdateBadge && <span className="settings-update-dot" aria-hidden="true" />}
         </button>
 
         {/* 60px gap */}

@@ -49,6 +49,12 @@ import {
   LibraryStatsDto,
   AnalysisStatus,
   ScanProgressPayload,
+  AppUpdateStateDto,
+  UpdateDownloadProgressPayload,
+  invokeGetCachedUpdateState,
+  invokeCheckAppUpdate,
+  invokeDismissUpdateBadge,
+  invokeDownloadAndRunUpdate,
 } from "../utils/audioBridge";
 import { AccentSoftenMode } from "../utils/colorExtractor";
 import { THEME_REGISTRY, ThemeId, applyThemeToDocument, normalizeThemeId } from "../themes/registry";
@@ -286,6 +292,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [pluginNotice, setPluginNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [confirmRemovePlugin, setConfirmRemovePlugin] = useState<DiscoveredPluginDto | null>(null);
 
+  // App Updates state
+  const [updateState, setUpdateState] = useState<AppUpdateStateDto | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
+  const [updateStatusText, setUpdateStatusText] = useState<string>("");
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState<boolean>(false);
+  const [downloadProgress, setDownloadProgress] = useState<UpdateDownloadProgressPayload | null>(null);
+  const [downloadError, setDownloadError] = useState<string>("");
+
   // Load initial settings and stats from SQLite & check server status
   useEffect(() => {
     if (!isOpen) return;
@@ -391,6 +406,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     let unlistenScanProgress: (() => void) | undefined;
     let unlistenScanCompleted: (() => void) | undefined;
     let unlistenScanError: (() => void) | undefined;
+    let unlistenUpdateState: (() => void) | undefined;
+    let unlistenUpdateDownload: (() => void) | undefined;
+
+    invokeGetCachedUpdateState().then((dto) => {
+      if (!dto) return;
+      setUpdateState(dto);
+      if (dto.has_update && dto.available && !dto.badge_dismissed) {
+        void invokeDismissUpdateBadge(dto.available.version);
+      }
+    });
+
+    listen<AppUpdateStateDto>("app-update-state-changed", (e) => {
+      if (e.payload) {
+        setUpdateState(e.payload);
+      }
+    }).then((fn) => {
+      unlistenUpdateState = fn;
+    });
+
+    listen<UpdateDownloadProgressPayload>("app-update-download-progress", (e) => {
+      if (e.payload) {
+        setDownloadProgress(e.payload);
+      }
+    }).then((fn) => {
+      unlistenUpdateDownload = fn;
+    });
 
     listen<{ checked: number; total: number }>("cleanup-progress", (e) => {
       if (e.payload && e.payload.total > 0) {
@@ -490,6 +531,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (unlistenScanProgress) unlistenScanProgress();
       if (unlistenScanCompleted) unlistenScanCompleted();
       if (unlistenScanError) unlistenScanError();
+      if (unlistenUpdateState) unlistenUpdateState();
+      if (unlistenUpdateDownload) unlistenUpdateDownload();
     };
   }, [isOpen]);
 
@@ -826,6 +869,88 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const formatCooldownWait = (nextAllowedMs?: number | null): string => {
+    if (!nextAllowedMs) return "";
+    const diffMs = Math.max(0, nextAllowedMs - Date.now());
+    if (diffMs <= 60_000) return "менее минуты";
+    const totalMins = Math.ceil(diffMs / 60_000);
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    if (hours > 0 && mins > 0) return `${hours} ч ${mins} мин`;
+    if (hours > 0) return `${hours} ч`;
+    return `${mins} мин`;
+  };
+
+  const formatReleaseDate = (iso?: string): string => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  };
+
+  const handleManualCheckUpdate = async () => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    setUpdateStatusText("");
+    try {
+      const res = await invokeCheckAppUpdate(true);
+      if (!res) {
+        setUpdateStatusText("Не удалось выполнить проверку обновлений");
+        return;
+      }
+      setUpdateState(res);
+      if (res.rate_limited) {
+        const wait = formatCooldownWait(res.next_manual_check_at_ms);
+        setUpdateStatusText(
+          wait
+            ? `Повторная проверка возможна через ${wait}`
+            : "Ограничение частоты проверки (раз в 12 часов)"
+        );
+      } else if (res.error) {
+        setUpdateStatusText(res.error);
+      } else if (res.has_update && res.available) {
+        setUpdateStatusText(`Найдена новая версия v${res.available.version}`);
+      } else {
+        setUpdateStatusText("Установлена актуальная версия");
+      }
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
+
+  const handleDownloadAndInstall = async () => {
+    const setupUrl = updateState?.available?.setup_url;
+    if (!setupUrl || isDownloadingUpdate) return;
+    setIsDownloadingUpdate(true);
+    setDownloadError("");
+    setDownloadProgress(null);
+    try {
+      await invokeDownloadAndRunUpdate(
+        setupUrl,
+        updateState?.available?.setup_name || undefined
+      );
+    } catch (err) {
+      setDownloadError(typeof err === "string" ? err : String(err));
+      setIsDownloadingUpdate(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isUpdateModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isDownloadingUpdate) {
+        e.stopPropagation();
+        setIsUpdateModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEsc, true);
+    return () => window.removeEventListener("keydown", handleEsc, true);
+  }, [isUpdateModalOpen, isDownloadingUpdate]);
+
   return (
     <div className="settings-modal-overlay" onClick={onClose}>
       <div className="settings-modal-window" onClick={(e) => e.stopPropagation()}>
@@ -880,6 +1005,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               О программе
             </button>
+            {updateState?.has_update && updateState.available && (
+              <button
+                type="button"
+                className="settings-sidebar-update-banner"
+                onClick={() => {
+                  setDownloadError("");
+                  setIsUpdateModalOpen(true);
+                }}
+                title={`Доступна версия v${updateState.available.version} — нажмите, чтобы открыть описание`}
+              >
+                <span className="sidebar-update-dot" aria-hidden="true" />
+                <span className="sidebar-update-texts">
+                  <span className="sidebar-update-title">Доступно обновление</span>
+                  <span className="sidebar-update-ver">v{updateState.available.version}</span>
+                </span>
+              </button>
+            )}
           </aside>
 
           {/* Right Content Area */}
@@ -1724,10 +1866,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-hero">
                   <div className="about-hero-left">
                     <h2 className="about-title">SonicFlame Player</h2>
-                    <span className="about-version">Версия {stats?.app_version || "0.4.8"} (Native Rust Core Edition)</span>
+                    <div className="about-version-row">
+                      <span className="about-version">
+                        Версия {stats?.app_version || updateState?.current_version || "0.4.9"} (Native Rust Core Edition)
+                      </span>
+                      <button
+                        type="button"
+                        className="about-check-update-btn"
+                        onClick={handleManualCheckUpdate}
+                        disabled={isCheckingUpdate}
+                      >
+                        {isCheckingUpdate ? "Проверка..." : "Проверить обновления"}
+                      </button>
+                    </div>
+                    <span
+                      className={`about-update-status-text ${!updateStatusText ? "is-empty" : ""}`}
+                    >
+                      {updateStatusText || "\u00A0"}
+                    </span>
                   </div>
                   <img src={appIcon} alt="SonicFlame Player" className="about-app-icon" />
                 </div>
+
+                {updateState?.has_update && updateState.available && (
+                  <button
+                    type="button"
+                    className="about-update-banner"
+                    onClick={() => {
+                      setDownloadError("");
+                      setIsUpdateModalOpen(true);
+                    }}
+                  >
+                    <span className="about-update-banner-badge">Новая версия</span>
+                    <span className="about-update-banner-text">
+                      Доступна <strong>v{updateState.available.version}</strong> — нажмите, чтобы посмотреть описание и скачать
+                    </span>
+                    <span className="about-update-banner-arrow">→</span>
+                  </button>
+                )}
 
                 <p className="about-desc">
                   Ультрабыстрый настольный аудиоплеер нового поколения. Построен на высокопроизводительном стеке Rust, аппаратно ускоренном аудиодвижке CPAL + Symphonia, 10-полосном IIR Biquad эквалайзере, безблокировочном SQLite WAL хранилище и современном виртуализированном интерфейсе.
@@ -1736,7 +1912,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-spec-grid">
                   <div className="about-spec-item">
                     <span className="spec-k">Версия приложения</span>
-                    <span className="spec-v">{stats?.app_version || "0.4.8"}</span>
+                    <span className="spec-v">{stats?.app_version || "0.4.9"}</span>
                   </div>
                   <div className="about-spec-item">
                     <span className="spec-k">Версия базы данных</span>
@@ -1809,6 +1985,126 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         )}
       </div>
+
+      {isUpdateModalOpen &&
+        updateState?.available &&
+        createPortal(
+          <div
+            className="update-popup-overlay"
+            onClick={() => {
+              if (!isDownloadingUpdate) setIsUpdateModalOpen(false);
+            }}
+          >
+            <div className="update-popup-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="update-popup-header">
+                <div className="update-popup-title-wrap">
+                  <h3 className="update-popup-title">Доступно обновление</h3>
+                  <span className="update-popup-version-pill">
+                    v{updateState.current_version} → v{updateState.available.version}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="settings-close-btn"
+                  disabled={isDownloadingUpdate}
+                  onClick={() => setIsUpdateModalOpen(false)}
+                  aria-label="Закрыть"
+                >
+                  <WindowCloseIcon size={13} />
+                </button>
+              </div>
+
+              <div className="update-popup-meta">
+                <span>{updateState.available.title}</span>
+                {updateState.available.published_at && (
+                  <span className="update-popup-date">
+                    {formatReleaseDate(updateState.available.published_at)}
+                  </span>
+                )}
+              </div>
+
+              <div className="update-popup-notes">
+                {updateState.available.notes.trim() || "Описание обновления отсутствует."}
+              </div>
+
+              {isDownloadingUpdate && (
+                <div className="update-popup-progress-block">
+                  <div className="update-popup-progress-info">
+                    <span>
+                      Скачивание Setup-файла... После завершения плеер закроется и запустит установку.
+                    </span>
+                    <span>
+                      {downloadProgress?.percent !== null && downloadProgress?.percent !== undefined
+                        ? `${downloadProgress.percent}%`
+                        : downloadProgress
+                        ? formatBytes(downloadProgress.downloaded_bytes)
+                        : "0%"}
+                    </span>
+                  </div>
+                  <div className="update-popup-progress-track">
+                    <div
+                      className="update-popup-progress-fill"
+                      style={{
+                        width: `${
+                          downloadProgress?.percent !== null &&
+                          downloadProgress?.percent !== undefined
+                            ? downloadProgress.percent
+                            : 100
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {downloadError && <div className="update-popup-error">{downloadError}</div>}
+
+              <div className="update-popup-footer">
+                <a
+                  href={updateState.available.release_url}
+                  className="update-popup-github-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    invokeOpenExternalUrl(updateState.available!.release_url);
+                  }}
+                >
+                  Открыть на GitHub
+                </a>
+
+                <div className="update-popup-actions">
+                  <button
+                    type="button"
+                    className="update-popup-later-btn"
+                    disabled={isDownloadingUpdate}
+                    onClick={() => setIsUpdateModalOpen(false)}
+                  >
+                    Позже
+                  </button>
+                  <button
+                    type="button"
+                    className="update-popup-install-btn"
+                    disabled={!updateState.available.setup_url || isDownloadingUpdate}
+                    onClick={handleDownloadAndInstall}
+                    title={
+                      updateState.available.setup_url
+                        ? updateState.available.setup_size
+                          ? `Скачать ${updateState.available.setup_name || "Setup"} (${formatBytes(updateState.available.setup_size)}) и установить`
+                          : "Скачать Setup и запустить установку"
+                        : "Setup-файл не найден в релизе — воспользуйтесь ссылкой на GitHub"
+                    }
+                  >
+                    {isDownloadingUpdate
+                      ? "Загрузка..."
+                      : updateState.available.setup_size
+                      ? `Скачать и установить (${formatBytes(updateState.available.setup_size)})`
+                      : "Скачать и установить"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
