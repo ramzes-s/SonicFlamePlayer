@@ -2280,7 +2280,7 @@ export const App: React.FC = () => {
           );
           return visPlugin ? (
             <EmbeddedPluginSlot
-              key={visPlugin.name}
+              key={`${visPlugin.name}:${visPlugin.version}`}
               pluginName={visPlugin.name}
               mountSlot="transport-visualization"
             />

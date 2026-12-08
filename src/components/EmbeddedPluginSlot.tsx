@@ -22,10 +22,23 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
   mountSlot,
 }) => {
   const [bundle, setBundle] = useState<PluginUiBundleDto | null>(null);
+  const [reloadTick, setReloadTick] = useState<number>(0);
   const [isVisible, setIsVisible] = useState<boolean>(true);
   const [isPluginEnabled, setIsPluginEnabled] = useState<boolean>(true);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  useEffect(() => {
+    let unlistenPlugins: (() => void) | undefined;
+    listen("plugins-changed", () => {
+      setReloadTick((t) => t + 1);
+    }).then((fn) => {
+      unlistenPlugins = fn;
+    });
+    return () => {
+      if (unlistenPlugins) unlistenPlugins();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -39,7 +52,7 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
     return () => {
       active = false;
     };
-  }, [pluginName]);
+  }, [pluginName, reloadTick]);
 
   useEffect(() => {
     const el = containerRef.current;

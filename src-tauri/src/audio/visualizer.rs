@@ -118,8 +118,10 @@ struct VisualizerAnalyzer {
     time_buf: Vec<f32>,
     fft_buf: Vec<Complex<f32>>,
     smoothed_bands: [f32; NUM_BANDS],
+    prev_mapped: [f32; NUM_BANDS],
     agc_peak: f32,
     bass_avg: f32,
+    flux_avg: f32,
     beat_level: f32,
     beat_cooldown: u8,
 }
@@ -140,8 +142,10 @@ impl VisualizerAnalyzer {
             time_buf: vec![0.0; FFT_SIZE],
             fft_buf: vec![Complex { re: 0.0, im: 0.0 }; FFT_SIZE],
             smoothed_bands: [0.0; NUM_BANDS],
+            prev_mapped: [0.0; NUM_BANDS],
             agc_peak: 0.25,
             bass_avg: 0.05,
+            flux_avg: 0.03,
             beat_level: 0.0,
             beat_cooldown: 0,
         }
@@ -149,8 +153,10 @@ impl VisualizerAnalyzer {
 
     fn reset(&mut self) {
         self.smoothed_bands = [0.0; NUM_BANDS];
+        self.prev_mapped = [0.0; NUM_BANDS];
         self.agc_peak = 0.25;
         self.bass_avg = 0.05;
+        self.flux_avg = 0.03;
         self.beat_level = 0.0;
         self.beat_cooldown = 0;
     }
@@ -222,11 +228,23 @@ impl VisualizerAnalyzer {
         }
 
         let mut out_bands = Vec::with_capacity(NUM_BANDS);
+        let mut weighted_flux = 0.0f32;
         for b in 0..NUM_BANDS {
             let norm = (raw_bands[b] / self.agc_peak.max(1e-4)).clamp(0.0, 1.5);
             // Log-compressed curve for natural visual dynamics
             let db = 20.0 * (norm + 1e-4).log10();
             let mapped = ((db + 42.0) / 42.0).clamp(0.0, 1.0).powf(0.9);
+
+            let diff = (mapped - self.prev_mapped[b]).max(0.0);
+            let weight = if b < 12 {
+                1.35
+            } else if b < 32 {
+                1.0
+            } else {
+                0.7
+            };
+            weighted_flux += diff * weight;
+            self.prev_mapped[b] = mapped;
 
             // Fast attack, smooth release
             let prev = self.smoothed_bands[b];
@@ -243,17 +261,22 @@ impl VisualizerAnalyzer {
         let mid = out_bands[10..30].iter().sum::<f32>() / 20.0;
         let high = out_bands[30..NUM_BANDS].iter().sum::<f32>() / (NUM_BANDS - 30) as f32;
 
-        // Simple kick/bass onset detector
+        // Multi-band spectral flux + bass onset detector (responsive on both verses and drops)
         if self.beat_cooldown > 0 {
             self.beat_cooldown -= 1;
         }
-        let delta = bass - self.bass_avg;
+        let flux = weighted_flux / NUM_BANDS as f32;
+        let bass_delta = (bass - self.bass_avg).max(0.0);
         self.bass_avg = self.bass_avg * 0.90 + bass * 0.10;
-        if delta > 0.08 && bass > self.bass_avg * 1.24 && self.beat_cooldown == 0 {
-            self.beat_level = 1.0;
-            self.beat_cooldown = 4;
+        let onset = flux * 2.6 + bass_delta * 2.2;
+        self.flux_avg = self.flux_avg * 0.90 + onset * 0.10;
+
+        if onset > self.flux_avg * 1.18 + 0.015 && self.beat_cooldown == 0 {
+            let strength = ((onset - self.flux_avg) * 6.5).clamp(0.45, 1.0);
+            self.beat_level = self.beat_level.max(strength);
+            self.beat_cooldown = 3;
         } else {
-            self.beat_level *= 0.82;
+            self.beat_level *= 0.84;
         }
 
         VisualizerFrame {
