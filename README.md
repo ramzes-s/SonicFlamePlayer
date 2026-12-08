@@ -76,6 +76,16 @@ SonicFlame-Player/
 
 ---
 
+## Плагины
+
+Плеер поддерживает подключаемые модули в формате `.sfp` (песочница WebAssembly + изолированный UI):
+- **Официальный репозиторий плагинов:** [SonicFlamePlayer-Plugins](https://github.com/ramzes-s/SonicFlamePlayer-Plugins)
+- **Руководство по созданию плагинов:** [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)
+
+Установка и обновление выполняются в плеере через **Настройки → Плагины**.
+
+---
+
 ## Запуск и сборка
 
 ### 1. Веб-разработка с горячей перезагрузкой (Browser Dev Mode):

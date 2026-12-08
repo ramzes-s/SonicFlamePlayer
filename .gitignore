@@ -11,6 +11,7 @@
 /plugins/
 /plugins-src/
 /plugins-dist/
+/plugins_docs/
 *.sfp
 *.wasm
 
