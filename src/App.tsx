@@ -1406,10 +1406,11 @@ export const App: React.FC = () => {
       );
       if (similar && similar.length > 0) {
         setTracks(similar);
+        setActiveTab("playlists");
         setActivePlaylistKind("similar");
-        setPlaylistTitle(`Похожие: ${currentTrack.title}`);
+        setPlaylistTitle(`Похожие на ${currentTrack.title}`);
         invokeSaveSetting("active_playlist_kind", "similar");
-        invokeSaveSetting("active_playlist_title", `Похожие: ${currentTrack.title}`);
+        invokeSaveSetting("active_playlist_title", `Похожие на ${currentTrack.title}`);
         invokeSaveSetting("similar_seed_filepath", currentTrack.filePath);
         handleSelectTrack(similar[0]);
       } else {

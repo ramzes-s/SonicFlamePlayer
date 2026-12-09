@@ -79,17 +79,21 @@ interface SettingsModalProps {
 
 const ACCENT_PRESETS = [
   { hex: "#ed6a02", name: "Оригинальный оранжевый" },
+  { hex: "#ffc150", name: "Янтарный" },
+  { hex: "#f28160", name: "Коралловый" },
   { hex: "#ff4444", name: "Красный" },
+  { hex: "#f20d25", name: "Алый" },
   { hex: "#e91e63", name: "Розовый" },
+  { hex: "#faadd3", name: "Нежно-розовый" },
   { hex: "#9c27b0", name: "Фиолетовый" },
   { hex: "#673ab7", name: "Глубокий фиолетовый" },
   { hex: "#3f51b5", name: "Индиго" },
   { hex: "#2196f3", name: "Синий" },
   { hex: "#00bcd4", name: "Голубой" },
   { hex: "#009688", name: "Бирюзовый" },
+  { hex: "#0a8751", name: "Изумрудно-зелёный" },
   { hex: "#4caf50", name: "Зеленый" },
   { hex: "#8bc34a", name: "Светло-зеленый" },
-  { hex: "#ffc150", name: "Янтарный" },
   { hex: "#977c64", name: "Коричневый" },
   { hex: "#84a2be", name: "Серо-голубой" },
   { hex: "#607884", name: "Серо-стальной" },
@@ -1889,7 +1893,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <h2 className="about-title">SonicFlame Player</h2>
                     <div className="about-version-row">
                       <span className="about-version">
-                        Версия {stats?.app_version || updateState?.current_version || "0.4.13"} (Native Rust Core Edition)
+                        Версия {stats?.app_version || updateState?.current_version || "0.4.14"} (Native Rust Core Edition)
                       </span>
                       <button
                         type="button"
@@ -1933,7 +1937,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-spec-grid">
                   <div className="about-spec-item">
                     <span className="spec-k">Версия приложения</span>
-                    <span className="spec-v">{stats?.app_version || "0.4.13"}</span>
+                    <span className="spec-v">{stats?.app_version || "0.4.14"}</span>
                   </div>
                   <div className="about-spec-item">
                     <span className="spec-k">Версия базы данных</span>

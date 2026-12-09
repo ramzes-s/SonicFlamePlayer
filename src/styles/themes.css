@@ -469,6 +469,15 @@ html[data-theme="nord-glass"] .playlist-container {
   backdrop-filter: var(--sf-backdrop-blur);
 }
 
+html[data-theme="nord-glass"] .sidebar-btn:not(.active):not(.eq-active) {
+  color: rgba(255, 255, 255, 0.72);
+  transition: color 0.25s ease, background-color 0.25s ease, filter 0.25s ease;
+}
+
+html[data-theme="nord-glass"] .sidebar-btn:not(.active):not(.eq-active):hover {
+  color: rgba(255, 255, 255, 1);
+}
+
 html[data-theme="nord-glass"] .titlebar {
   background: transparent;
   backdrop-filter: none;
