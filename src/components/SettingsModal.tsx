@@ -40,6 +40,7 @@ import {
   invokeGetAnalysisStatus,
   invokeStartFullAnalysis,
   invokeOpenExternalUrl,
+  invokeOpenErrorLog,
   invokeClearCoverCache,
   invokeOpenSubwindow,
   invokeGetAudioDevices,
@@ -1888,7 +1889,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <h2 className="about-title">SonicFlame Player</h2>
                     <div className="about-version-row">
                       <span className="about-version">
-                        Версия {stats?.app_version || updateState?.current_version || "0.4.10"} (Native Rust Core Edition)
+                        Версия {stats?.app_version || updateState?.current_version || "0.4.13"} (Native Rust Core Edition)
                       </span>
                       <button
                         type="button"
@@ -1932,7 +1933,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-spec-grid">
                   <div className="about-spec-item">
                     <span className="spec-k">Версия приложения</span>
-                    <span className="spec-v">{stats?.app_version || "0.4.10"}</span>
+                    <span className="spec-v">{stats?.app_version || "0.4.13"}</span>
                   </div>
                   <div className="about-spec-item">
                     <span className="spec-k">Версия базы данных</span>
@@ -1987,6 +1988,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </svg>
                     <span>GitHub проекта</span>
                   </a>
+                  <button
+                    type="button"
+                    className="about-repo-link"
+                    onClick={() => {
+                      invokeOpenErrorLog().catch((err) => {
+                        console.error("Не удалось открыть лог ошибок:", err);
+                      });
+                    }}
+                    title="Открыть журнал ошибок (до 300 последних строк) в редакторе по выбору Windows"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                      <line x1="9" y1="15" x2="15" y2="15" />
+                      <line x1="9" y1="11" x2="15" y2="11" />
+                    </svg>
+                    <span>Лог ошибок</span>
+                  </button>
                 </div>
 
                 <div className="about-copyright">

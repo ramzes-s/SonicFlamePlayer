@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { FolderBrowserModal } from "./FolderBrowserModal";
 import { invokeMoveTrack } from "../utils/audioBridge";
 import { emit } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { closeCurrentSubwindow } from "../utils/windowHelpers";
 
 interface MoveTrackWindowProps {
   filePath: string;
@@ -18,14 +18,7 @@ export const MoveTrackWindow: React.FC<MoveTrackWindowProps> = ({ filePath, init
   const currentFolder = initialFolder || filePath.split(/[/\\]/).slice(0, -1).join("\\");
   const fileName = filePath.split(/[/\\]/).pop() || "";
 
-  const handleClose = async () => {
-    try {
-      const win = getCurrentWindow();
-      await win.close();
-    } catch {
-      window.close();
-    }
-  };
+  const handleClose = () => closeCurrentSubwindow();
 
   const handleSelectFolder = async (targetFolder: string) => {
     if (!targetFolder || moving) return;

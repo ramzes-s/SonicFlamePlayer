@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
 import { WindowCloseIcon, YandexMusicIcon } from "../assets/icons";
 import { FolderBrowserModal } from "./FolderBrowserModal";
 import {
@@ -11,6 +11,7 @@ import {
   invokeOpenExternalUrl,
   invokeShowInFolder,
   invokeStopPluginPreview,
+  safeListen,
 } from "../utils/audioBridge";
 import {
   buildInjectedPluginHtml,
@@ -122,7 +123,10 @@ export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, 
         }
       } else if (msg.kind === "open_external_url") {
         if ((perms.has("net:http") || perms.has("net:open_external")) && msg.payload?.url) {
-          invokeOpenExternalUrl(String(msg.payload.url)).catch(() => {});
+          const rawUrl = String(msg.payload.url).trim();
+          if (rawUrl.startsWith("https://") || rawUrl.startsWith("http://")) {
+            invokeOpenExternalUrl(rawUrl).catch(() => {});
+          }
         }
       } else if (msg.kind === "pick_library_folder") {
         if (!perms.has("fs:write_library") && !perms.has("db:read")) {
@@ -132,11 +136,19 @@ export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, 
           );
           return;
         }
-        folderResolvedRef.current = false;
-        setFolderPickReq({
-          id: msg.id,
-          title: msg.payload?.title,
-          initialFolderPath: msg.payload?.initialFolderPath,
+        setFolderPickReq((prev) => {
+          if (prev && !folderResolvedRef.current) {
+            iframeRef.current?.contentWindow?.postMessage(
+              { __sfp_res: true, id: prev.id, ok: true, data: null },
+              "*"
+            );
+          }
+          folderResolvedRef.current = false;
+          return {
+            id: msg.id,
+            title: msg.payload?.title,
+            initialFolderPath: msg.payload?.initialFolderPath,
+          };
         });
       } else if (msg.kind === "plugin_event" && msg.payload?.name) {
         emit("plugin-custom-event", {
@@ -178,46 +190,30 @@ export const PluginHostWindow: React.FC<PluginHostWindowProps> = ({ pluginName, 
       attributeFilter: ["style", "data-theme"],
     });
 
-    let unlistenAccent: (() => void) | undefined;
-    let unlistenTheme: (() => void) | undefined;
-    listen("accent-color-changed", () => {
+    const unlistenAccent = safeListen("accent-color-changed", () => {
       requestAnimationFrame(syncIframeTheme);
-    }).then((fn) => {
-      unlistenAccent = fn;
     });
-    listen("theme-changed", () => {
+    const unlistenTheme = safeListen("theme-changed", () => {
       requestAnimationFrame(syncIframeTheme);
-    }).then((fn) => {
-      unlistenTheme = fn;
     });
 
     syncIframeTheme();
 
     return () => {
       observer.disconnect();
-      if (unlistenAccent) unlistenAccent();
-      if (unlistenTheme) unlistenTheme();
+      unlistenAccent();
+      unlistenTheme();
     };
   }, [syncIframeTheme]);
 
   useEffect(() => {
     if (!bundle?.permissions?.includes("audio:visualizer")) return;
-    let active = true;
-    let unlistenVis: (() => void) | undefined;
-    listen<VisualizerFrameDto>("visualizer-frame", (event) => {
-      if (!active) return;
+    return safeListen<VisualizerFrameDto>("visualizer-frame", (event) => {
       iframeRef.current?.contentWindow?.postMessage(
         { __sfp_visualizer: true, frame: event.payload },
         "*"
       );
-    }).then((fn) => {
-      if (!active) fn();
-      else unlistenVis = fn;
     });
-    return () => {
-      active = false;
-      if (unlistenVis) unlistenVis();
-    };
   }, [bundle]);
 
   const wrappedHtml = useMemo(() => {

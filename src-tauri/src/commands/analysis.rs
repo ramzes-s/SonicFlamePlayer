@@ -213,9 +213,17 @@ pub fn analyze_library_batch_cmd(
     let db_pool = state.db.clone();
     let count = unanalyzed.len();
 
-    unanalyzed.into_par_iter().for_each(|path| {
-        analyze_and_persist(&db_pool, &path);
-    });
+    if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(4).build() {
+        pool.install(|| {
+            unanalyzed.into_par_iter().for_each(|path| {
+                analyze_and_persist(&db_pool, &path);
+            });
+        });
+    } else {
+        for path in unanalyzed {
+            analyze_and_persist(&db_pool, &path);
+        }
+    }
 
     Ok(count)
 }

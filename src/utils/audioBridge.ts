@@ -3,6 +3,40 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
+
+/**
+ * Безопасная подписка на Tauri-события для React useEffect (устойчива к React.StrictMode).
+ * Возвращает функцию отписки, которая корректно отменяет подписку даже если компонент
+ * размонтировался до завершения асинхронного listen().
+ */
+export function safeListen<T = unknown>(
+  event: string,
+  handler: EventCallback<T>
+): () => void {
+  let cancelled = false;
+  let unlisten: UnlistenFn | undefined;
+  listen<T>(event, (ev) => {
+    if (!cancelled) {
+      handler(ev);
+    }
+  })
+    .then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    })
+    .catch(() => {});
+  return () => {
+    cancelled = true;
+    if (unlisten) {
+      unlisten();
+      unlisten = undefined;
+    }
+  };
+}
 
 export type LoudnessNormalizationMode = "off" | "all" | "quiet_only" | "loud_only";
 
@@ -12,6 +46,7 @@ export interface PlaybackStatus {
   duration_ms: number;
   volume: number;
   crossfade_duration: number;
+  fade_duration?: number;
   eq_enabled: boolean;
   eq_gains: number[];
   loudness_normalization_enabled?: boolean;
@@ -19,6 +54,20 @@ export interface PlaybackStatus {
   is_track_ended: boolean;
   track_end_seq?: number;
   active_filepath?: string | null;
+}
+
+export interface CurrentPlayingTrackInfo {
+  filepath: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  genre: string;
+  bitrate?: number | null;
+  is_lossless?: boolean;
+  is_favorite?: boolean;
+  year?: number | null;
+  track_number?: number | null;
 }
 
 export async function invokePlayTrack(
@@ -101,9 +150,9 @@ export async function invokeSetLoudnessNormalizationMode(
   }
 }
 
-export async function invokeGetCurrentPlayingTrackInfo(): Promise<any | null> {
+export async function invokeGetCurrentPlayingTrackInfo(): Promise<CurrentPlayingTrackInfo | null> {
   try {
-    return await invoke<any | null>("get_current_playing_track_info_cmd");
+    return await invoke<CurrentPlayingTrackInfo | null>("get_current_playing_track_info_cmd");
   } catch (err) {
     console.warn("invokeGetCurrentPlayingTrackInfo:", err);
     return null;
@@ -1113,6 +1162,14 @@ export async function invokeDownloadAndRunUpdate(url: string, fileName?: string)
     url,
     fileName: fileName || null,
   });
+}
+
+export function invokeLogFrontendError(source: string, message: string): void {
+  invoke("log_frontend_error_cmd", { source, message }).catch(() => {});
+}
+
+export async function invokeOpenErrorLog(): Promise<void> {
+  await invoke("open_error_log_cmd");
 }
 
 

@@ -607,6 +607,7 @@ impl AudioEngineCore {
             {
                 self.primary_decoder = None;
                 *self.shared_state.lock() = PlaybackState::Stopped;
+                *self.shared_filepath.lock() = None;
                 self.shared_pos
                     .store(self.shared_dur.load(Ordering::Relaxed), Ordering::Relaxed);
                 self.shared_track_end_seq.fetch_add(1, Ordering::Relaxed);

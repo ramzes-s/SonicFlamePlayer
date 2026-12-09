@@ -250,7 +250,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
       const artworkUrl = e.payload?.artworkUrl;
       if (!artworkUrl) return;
 
-      if (artworkUrl.startsWith("http")) {
+      if (artworkUrl.startsWith("https://") || artworkUrl.startsWith("http://")) {
         try {
           const resp = await fetch(artworkUrl);
           const blob = await resp.blob();
@@ -274,7 +274,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
       const item = e.payload?.item;
       if (!item) return;
 
-      if (item.artwork_url && item.artwork_url.startsWith("http")) {
+      if (item.artwork_url && (item.artwork_url.startsWith("https://") || item.artwork_url.startsWith("http://"))) {
         try {
           const resp = await fetch(item.artwork_url);
           const blob = await resp.blob();

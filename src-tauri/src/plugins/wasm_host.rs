@@ -34,6 +34,117 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 static PREVIEW_PLAYER: OnceLock<Mutex<Option<Arc<AudioPlayer>>>> = OnceLock::new();
 static PREVIEW_OUTPUT_DEVICE: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+static WASM_ENGINE: OnceLock<Engine> = OnceLock::new();
+static PLUGIN_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+fn get_wasm_engine() -> &'static Engine {
+    WASM_ENGINE.get_or_init(|| {
+        let mut cfg = Config::default();
+        cfg.consume_fuel(true);
+        Engine::new(&cfg)
+    })
+}
+
+fn get_plugin_http_client() -> Result<&'static reqwest::Client, String> {
+    if let Some(c) = PLUGIN_HTTP_CLIENT.get() {
+        return Ok(c);
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = PLUGIN_HTTP_CLIENT.set(client);
+    Ok(PLUGIN_HTTP_CLIENT.get().expect("client initialized"))
+}
+
+fn is_forbidden_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0b1100_0000) == 64)
+        }
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local()
+        }
+    }
+}
+
+fn validate_external_http_url(raw_url: &str) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(raw_url.trim())
+        .map_err(|e| format!("Invalid URL: {}", e))?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Only http/https URLs are allowed".into());
+    }
+    let Some(host) = parsed.host_str() else {
+        return Err("URL has no host".into());
+    };
+    let host_low = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    if host_low == "localhost"
+        || host_low.ends_with(".localhost")
+        || host_low.ends_with(".local")
+        || host_low.ends_with(".internal")
+    {
+        return Err("Access to local network hosts is forbidden".into());
+    }
+    if let Ok(ip) = host_low.parse::<std::net::IpAddr>() {
+        if is_forbidden_ip(ip) {
+            return Err("Access to private or loopback IP is forbidden".into());
+        }
+    }
+    Ok(())
+}
+
+fn is_path_within_dir(target: &Path, root_dir: &Path) -> bool {
+    let Ok(canon_root) = root_dir.canonicalize() else {
+        return false;
+    };
+    if let Ok(canon_target) = target.canonicalize() {
+        return canon_target.starts_with(&canon_root);
+    }
+    // Target does not exist yet: ensure no '..' components and nearest existing ancestor is inside root_dir
+    if target
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return false;
+    }
+    let mut cur = target.parent();
+    while let Some(p) = cur {
+        if p.exists() {
+            if let Ok(canon_parent) = p.canonicalize() {
+                return canon_parent.starts_with(&canon_root);
+            }
+            return false;
+        }
+        cur = p.parent();
+    }
+    false
+}
+
+fn is_path_allowed_for_plugin_fs(db: &DbPool, plugin_name: &str, target: &Path) -> bool {
+    let temp_dir = get_plugin_temp_dir(plugin_name);
+    if is_path_within_dir(target, &temp_dir) {
+        return true;
+    }
+    if let Ok(conn) = db.get() {
+        if let Ok(Some(lib_root)) = queries::get_setting(&conn, "library_folder") {
+            let trimmed = lib_root.trim();
+            if !trimmed.is_empty() && is_path_within_dir(target, Path::new(trimmed)) {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 fn get_or_init_preview_player() -> Result<Arc<AudioPlayer>, String> {
     let lock = PREVIEW_PLAYER.get_or_init(|| Mutex::new(None));
@@ -331,6 +442,10 @@ struct HostOpRequest {
     position_ms: Option<u64>,
     #[serde(default)]
     items: Vec<TrackLookupItem>,
+    #[serde(default)]
+    video_id: String,
+    #[serde(default)]
+    prefer_opus: bool,
 }
 
 #[derive(Serialize)]
@@ -477,7 +592,8 @@ fn detect_real_audio_format(
             Some(FileType::Flac) => return ("flac", "flac"),
             Some(FileType::Mpeg) => return ("mp3", "mp3"),
             Some(FileType::Wav) => return ("wav", "wav"),
-            Some(FileType::Vorbis) | Some(FileType::Opus) | Some(FileType::Speex) => {
+            Some(FileType::Opus) => return ("opus", "opus"),
+            Some(FileType::Vorbis) | Some(FileType::Speex) => {
                 return ("ogg", "ogg")
             }
             Some(FileType::Mp4) => {
@@ -531,6 +647,181 @@ fn replace_path_extension(path: &Path, real_ext: &str) -> PathBuf {
     }
 }
 
+fn clean_googlevideo_url(raw: &str) -> String {
+    let Ok(mut parsed) = reqwest::Url::parse(raw) else {
+        return raw.to_string();
+    };
+    let kept: Vec<(String, String)> = parsed
+        .query_pairs()
+        .filter(|(k, _)| k != "range" && k != "rn" && k != "rbuf")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    {
+        let mut qp = parsed.query_pairs_mut();
+        qp.clear();
+        for (k, v) in kept {
+            qp.append_pair(&k, &v);
+        }
+    }
+    parsed.to_string()
+}
+
+fn resolve_yt_audio_via_webview(
+    app: &AppHandle,
+    video_id: &str,
+    prefer_opus: bool,
+) -> Result<(String, String, bool), String> {
+    #[derive(Deserialize)]
+    struct CapturePayload {
+        url: String,
+        ua: String,
+        is_opus: bool,
+    }
+
+    let watch_url_str = format!("https://www.youtube.com/watch?v={}", video_id);
+    let target_url: tauri::Url = watch_url_str
+        .parse()
+        .map_err(|e| format!("Invalid YouTube URL: {}", e))?;
+
+    let (tx, rx) = std::sync::mpsc::channel::<CapturePayload>();
+    let tx = Arc::new(Mutex::new(Some(tx)));
+
+    let prefer_js = if prefer_opus { "true" } else { "false" };
+    let init_script = format!(
+        r#"(function() {{
+  if (window.__sfpYtHooked) return;
+  window.__sfpYtHooked = true;
+  const PREFER_OPUS = {prefer_js};
+  let sent = false;
+  let fallback = null;
+  let fallbackTimer = null;
+
+  function muteAll() {{
+    try {{
+      document.querySelectorAll('video, audio').forEach(function(el) {{
+        el.muted = true;
+        el.volume = 0;
+        if (el.paused && el.readyState >= 2) {{
+          el.play().catch(function(){{}});
+        }}
+      }});
+    }} catch (e) {{}}
+  }}
+
+  function sendResult(item) {{
+    if (sent || !item) return;
+    sent = true;
+    if (fallbackTimer) {{ clearTimeout(fallbackTimer); fallbackTimer = null; }}
+    try {{
+      document.querySelectorAll('video, audio').forEach(function(el) {{
+        try {{ el.pause(); el.src = ''; }} catch (e) {{}}
+      }});
+    }} catch (e) {{}}
+    location.href = 'https://sfp-yt-capture.invalid/?data=' + encodeURIComponent(JSON.stringify(item));
+  }}
+
+  function inspectUrl(raw) {{
+    if (sent || typeof raw !== 'string') return;
+    if (!raw.includes('googlevideo.com/videoplayback')) return;
+    if (!raw.includes('mime=audio%2F') && !raw.includes('mime=audio/')) return;
+    if (raw.includes('&oad=') || raw.includes('?oad=')) return;
+    try {{
+      if (document.querySelector('.ad-showing')) return;
+    }} catch (e) {{}}
+
+    const isOpus = raw.includes('audio%2Fwebm') || raw.includes('audio/webm') || raw.includes('itag=251') || raw.includes('itag=250') || raw.includes('itag=249');
+    const item = {{ url: raw, ua: navigator.userAgent || '', is_opus: isOpus }};
+    if ((PREFER_OPUS && isOpus) || (!PREFER_OPUS && !isOpus)) {{
+      sendResult(item);
+    }} else if (!fallback) {{
+      fallback = item;
+      fallbackTimer = setTimeout(function() {{
+        sendResult(fallback);
+      }}, 1200);
+    }}
+  }}
+
+  try {{
+    const origFetch = window.fetch;
+    if (typeof origFetch === 'function') {{
+      window.fetch = function(input) {{
+        try {{
+          const u = typeof input === 'string' ? input : (input && input.url);
+          inspectUrl(u);
+        }} catch (e) {{}}
+        return origFetch.apply(this, arguments);
+      }};
+    }}
+  }} catch (e) {{}}
+
+  try {{
+    const origOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url) {{
+      try {{ inspectUrl(url); }} catch (e) {{}}
+      return origOpen.apply(this, arguments);
+    }};
+  }} catch (e) {{}}
+
+  setInterval(function() {{
+    muteAll();
+    if (sent) return;
+    try {{
+      const entries = performance.getEntriesByType('resource');
+      for (let i = 0; i < entries.length; i++) {{
+        inspectUrl(entries[i].name);
+      }}
+    }} catch (e) {{}}
+  }}, 200);
+}})();"#,
+        prefer_js = prefer_js
+    );
+
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let label = format!("ytm-res-{}", ts);
+
+    let nav_tx = tx.clone();
+    let win = tauri::WebviewWindowBuilder::new(
+        app,
+        &label,
+        tauri::WebviewUrl::External(target_url),
+    )
+    .title("YouTube Music Stream Resolver")
+    .inner_size(800.0, 600.0)
+    .visible(false)
+    .skip_taskbar(true)
+    .initialization_script(&init_script)
+    .on_navigation(move |nav_url| {
+        if nav_url.host_str() == Some("sfp-yt-capture.invalid") {
+            if let Some((_, data)) = nav_url.query_pairs().find(|(k, _)| k == "data") {
+                if let Ok(parsed) = serde_json::from_str::<CapturePayload>(&data) {
+                    if let Ok(mut guard) = nav_tx.lock() {
+                        if let Some(sender) = guard.take() {
+                            let _ = sender.send(parsed);
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        true
+    })
+    .build()
+    .map_err(|e| format!("Failed to launch WebView2 resolver: {}", e))?;
+
+    let recv_res = rx.recv_timeout(std::time::Duration::from_secs(22));
+    let _ = win.close();
+
+    let payload = recv_res.map_err(|_| {
+        "Таймаут получения аудиопотока через встроенный WebView2 (22с)".to_string()
+    })?;
+
+    let clean_url = clean_googlevideo_url(&payload.url);
+    Ok((clean_url, payload.ua, payload.is_opus))
+}
+
 fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
     let req: HostOpRequest =
         serde_json::from_str(raw_req).map_err(|e| format!("Invalid host_request JSON: {}", e))?;
@@ -562,7 +853,14 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             let sizes: Vec<u64> = req
                 .paths
                 .iter()
-                .map(|p| std::fs::metadata(Path::new(p)).map(|m| m.len()).unwrap_or(0))
+                .map(|p| {
+                    let path = Path::new(p);
+                    if is_path_allowed_for_plugin_fs(&state.db, &state.plugin_name, path) {
+                        std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+                    } else {
+                        0
+                    }
+                })
                 .collect();
             serde_json::to_string(&sizes).map_err(|e| e.to_string())
         }
@@ -610,10 +908,6 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             )
             .map_err(|e| e.to_string())?;
             let _ = conn.execute(
-                "DELETE FROM favorites WHERE filepath = ?1",
-                rusqlite::params![req.filepath],
-            );
-            let _ = conn.execute(
                 "DELETE FROM playlist_tracks WHERE track_filepath = ?1",
                 rusqlite::params![req.filepath],
             );
@@ -634,6 +928,7 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
                 return Err("Permission denied: net:http".into());
             }
             let resolved_url = resolve_secret_placeholders(&req.url, &state.secrets);
+            validate_external_http_url(&resolved_url)?;
             let method_str = if req.method.is_empty() {
                 "GET".to_string()
             } else {
@@ -648,14 +943,13 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
                 .body
                 .map(|b| resolve_secret_placeholders(&b, &state.secrets));
 
+            let client = get_plugin_http_client()?.clone();
             let resp = tauri::async_runtime::block_on(async move {
-                let client = reqwest::Client::builder()
-                    .timeout(std::time::Duration::from_secs(20))
-                    .build()
-                    .map_err(|e| e.to_string())?;
                 let method = reqwest::Method::from_bytes(method_str.as_bytes())
                     .map_err(|e| e.to_string())?;
-                let mut builder = client.request(method, &resolved_url);
+                let mut builder = client
+                    .request(method, &resolved_url)
+                    .timeout(std::time::Duration::from_secs(20));
                 for (k, v) in resolved_headers {
                     builder = builder.header(&k, &v);
                 }
@@ -671,6 +965,28 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             serde_json::to_string(&serde_json::json!({
                 "status": resp.0,
                 "body": resp.1
+            }))
+            .map_err(|e| e.to_string())
+        }
+
+        "webview_resolve_yt_audio" => {
+            if !state.permissions.contains("net:http") {
+                return Err("Permission denied: net:http".into());
+            }
+            let vid = req.video_id.trim();
+            if vid.is_empty()
+                || !vid
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return Err("Invalid video_id".into());
+            }
+            let (url, user_agent, is_opus) =
+                resolve_yt_audio_via_webview(&state.app, vid, req.prefer_opus)?;
+            serde_json::to_string(&serde_json::json!({
+                "url": url,
+                "user_agent": user_agent,
+                "is_opus": is_opus
             }))
             .map_err(|e| e.to_string())
         }
@@ -766,17 +1082,15 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             let _ = std::fs::remove_file(&raw_tmp);
 
             let resolved_url = resolve_secret_placeholders(&req.url, &state.secrets);
+            validate_external_http_url(&resolved_url)?;
             let resolved_headers: Vec<(String, String)> = req
                 .headers
                 .into_iter()
                 .map(|(k, v)| (k, resolve_secret_placeholders(&v, &state.secrets)))
                 .collect();
 
+            let client = get_plugin_http_client()?.clone();
             let bytes = tauri::async_runtime::block_on(async move {
-                let client = reqwest::Client::builder()
-                    .timeout(std::time::Duration::from_secs(90))
-                    .build()
-                    .map_err(|e| e.to_string())?;
                 let mut builder = client.get(&resolved_url);
                 for (k, v) in resolved_headers {
                     builder = builder.header(&k, &v);
@@ -795,7 +1109,11 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             let is_mp4 = bytes.len() >= 8 && &bytes[4..8] == b"ftyp";
             let is_flac = bytes.len() >= 4 && &bytes[0..4] == b"fLaC";
 
-            if req.ffmpeg_remux_flac && is_mp4 && !is_flac {
+            if crate::plugins::webm_opus::is_webm_bytes(&bytes) {
+                let ogg_bytes = crate::plugins::webm_opus::remux_webm_to_ogg_opus(&bytes)?;
+                out_path = replace_path_extension(&out_path, "opus");
+                std::fs::write(&out_path, &ogg_bytes).map_err(|e| e.to_string())?;
+            } else if req.ffmpeg_remux_flac && is_mp4 && !is_flac {
                 std::fs::write(&raw_tmp, &bytes).map_err(|e| e.to_string())?;
                 let remux_target = replace_path_extension(&out_path, "flac");
                 let mut cmd = std::process::Command::new("ffmpeg");
@@ -855,6 +1173,7 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
                                 FileType::Flac => "flac",
                                 FileType::Mpeg => "mp3",
                                 FileType::Mp4 => "mp4",
+                                FileType::Opus => "opus",
                                 FileType::Wav => "wav",
                                 _ => "audio",
                             }
@@ -936,7 +1255,8 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             if !state.permissions.contains("fs:write_library") {
                 return Err("Permission denied: fs:write_library".into());
             }
-            let exists = Path::new(&req.filepath).exists();
+            let path = Path::new(&req.filepath);
+            let exists = is_path_allowed_for_plugin_fs(&state.db, &state.plugin_name, path) && path.exists();
             serde_json::to_string(&serde_json::json!({ "exists": exists }))
                 .map_err(|e| e.to_string())
         }
@@ -954,6 +1274,15 @@ fn handle_host_op(state: &HostState, raw_req: &str) -> Result<String, String> {
             let temp_sp = crate::audio::decoder::probe_audio_properties(temp_path, temp_size);
             let (real_ext, _) = detect_real_audio_format(temp_path, temp_sp);
             let dest_path = replace_path_extension(Path::new(&req.dest_path), real_ext);
+            let lib_root = {
+                let conn = state.db.get().map_err(|e| e.to_string())?;
+                queries::get_setting(&conn, "library_folder")
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_default()
+            };
+            if lib_root.trim().is_empty() || !is_path_within_dir(&dest_path, Path::new(lib_root.trim())) {
+                return Err("Permission denied: destination path must be inside library folder".into());
+            }
             let dest_path_str = dest_path.to_string_lossy().to_string();
             if dest_path.exists() && !req.overwrite {
                 return Err("FILE_EXISTS".into());
@@ -1129,10 +1458,7 @@ fn get_plugin_temp_dir(plugin_name: &str) -> PathBuf {
 }
 
 fn is_inside_temp_dir(target: &Path, temp_dir: &Path) -> bool {
-    if let (Ok(t_canon), Ok(r_canon)) = (target.canonicalize(), temp_dir.canonicalize()) {
-        return t_canon.starts_with(&r_canon);
-    }
-    target.starts_with(temp_dir)
+    is_path_within_dir(target, temp_dir)
 }
 
 pub fn execute_wasm_plugin_call(
@@ -1145,11 +1471,9 @@ pub fn execute_wasm_plugin_call(
     action: &str,
     payload_json: &str,
 ) -> Result<String, String> {
-    let mut cfg = Config::default();
-    cfg.consume_fuel(true);
-    let engine = Engine::new(&cfg);
+    let engine = get_wasm_engine();
 
-    let module = Module::new(&engine, wasm_bytes)
+    let module = Module::new(engine, wasm_bytes)
         .map_err(|e| format!("Invalid WASM module in '{}': {}", plugin_name, e))?;
 
     let host_state = HostState {
@@ -1160,12 +1484,12 @@ pub fn execute_wasm_plugin_call(
         app,
     };
 
-    let mut store = Store::new(&engine, host_state);
+    let mut store = Store::new(engine, host_state);
     store
         .set_fuel(MAX_WASM_FUEL)
         .map_err(|e| format!("Fuel setup error: {}", e))?;
 
-    let mut linker = Linker::<HostState>::new(&engine);
+    let mut linker = Linker::<HostState>::new(engine);
     linker
         .func_wrap(
             "env",

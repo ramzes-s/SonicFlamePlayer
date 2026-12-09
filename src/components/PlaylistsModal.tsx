@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
 import { WindowCloseIcon, PlaylistIcon, HeartIcon, StarIcon, ClockIcon } from "../assets/icons";
 import { Track } from "../types";
 import { formatTime } from "../utils/formatters";
@@ -13,6 +13,7 @@ import {
   invokeGetPlaylistTracks,
   invokeToggleFavorite,
   PlaylistHeaderDto,
+  safeListen,
 } from "../utils/audioBridge";
 import "./PlaylistsModal.css";
 
@@ -90,18 +91,12 @@ export const PlaylistsModal: React.FC<PlaylistsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    let unlisten: (() => void) | undefined;
-    listen<{ playlistId?: string }>("playlist-tracks-changed", async (e) => {
+    return safeListen<{ playlistId?: string }>("playlist-tracks-changed", async (e) => {
       await loadPlaylists();
       if (selectedPlaylistId && e.payload?.playlistId === selectedPlaylistId) {
         await loadSelectedTracks(selectedPlaylistId);
       }
-    }).then((fn) => {
-      unlisten = fn;
     });
-    return () => {
-      if (unlisten) unlisten();
-    };
   }, [isOpen, selectedPlaylistId, loadPlaylists, loadSelectedTracks]);
 
   if (!isOpen) return null;

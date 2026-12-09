@@ -84,16 +84,21 @@ pub fn play_track(
                 true,
             );
         })
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
-                format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
-            } else if err_str.contains("No such file") || err_str.contains("cannot find the path") || err_str.contains("cannot find the file") {
-                format!("Файл не найден на диске: {}", err_str)
-            } else {
-                format!("Ошибка воспроизведения: {}", err_str)
-            }
-        })
+        .map_err(map_player_err)
+}
+
+fn map_player_err(e: impl std::fmt::Display) -> String {
+    let err_str = e.to_string();
+    if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
+        format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
+    } else if err_str.contains("No such file")
+        || err_str.contains("cannot find the path")
+        || err_str.contains("cannot find the file")
+    {
+        format!("Файл не найден на диске: {}", err_str)
+    } else {
+        format!("Ошибка воспроизведения: {}", err_str)
+    }
 }
 
 #[tauri::command]
@@ -138,16 +143,7 @@ pub fn set_crossfade_duration(state: State<'_, AppState>, duration_sec: f32) -> 
     state
         .player
         .set_crossfade_duration(duration_sec)
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
-                format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
-            } else if err_str.contains("No such file") || err_str.contains("cannot find the path") || err_str.contains("cannot find the file") {
-                format!("Файл не найден на диске: {}", err_str)
-            } else {
-                format!("Ошибка воспроизведения: {}", err_str)
-            }
-        })
+        .map_err(map_player_err)
 }
 
 #[tauri::command]
@@ -155,16 +151,7 @@ pub fn set_fade_duration_cmd(state: State<'_, AppState>, duration_sec: f32) -> R
     state
         .player
         .set_fade_duration(duration_sec)
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
-                format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
-            } else if err_str.contains("No such file") || err_str.contains("cannot find the path") || err_str.contains("cannot find the file") {
-                format!("Файл не найден на диске: {}", err_str)
-            } else {
-                format!("Ошибка воспроизведения: {}", err_str)
-            }
-        })
+        .map_err(map_player_err)
 }
 
 #[tauri::command]
@@ -264,16 +251,7 @@ pub fn set_equalizer_gains(state: State<'_, AppState>, gains: Vec<f32>) -> Resul
     state
         .player
         .set_equalizer_gains(arr)
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
-                format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
-            } else if err_str.contains("No such file") || err_str.contains("cannot find the path") || err_str.contains("cannot find the file") {
-                format!("Файл не найден на диске: {}", err_str)
-            } else {
-                format!("Ошибка воспроизведения: {}", err_str)
-            }
-        })
+        .map_err(map_player_err)
 }
 
 #[tauri::command]
@@ -281,16 +259,7 @@ pub fn set_equalizer_enabled(state: State<'_, AppState>, enabled: bool) -> Resul
     state
         .player
         .set_equalizer_enabled(enabled)
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
-                format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
-            } else if err_str.contains("No such file") || err_str.contains("cannot find the path") || err_str.contains("cannot find the file") {
-                format!("Файл не найден на диске: {}", err_str)
-            } else {
-                format!("Ошибка воспроизведения: {}", err_str)
-            }
-        })
+        .map_err(map_player_err)
 }
 
 #[tauri::command]
@@ -311,16 +280,7 @@ pub fn apply_eq_preset(state: State<'_, AppState>, preset: String) -> Result<Vec
     state
         .player
         .set_equalizer_gains(gains)
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("unsupported codec") || err_str.contains("No supported audio track") {
-                format!("Формат или кодек аудиофайла не поддерживается: {}", err_str)
-            } else if err_str.contains("No such file") || err_str.contains("cannot find the path") || err_str.contains("cannot find the file") {
-                format!("Файл не найден на диске: {}", err_str)
-            } else {
-                format!("Ошибка воспроизведения: {}", err_str)
-            }
-        })?;
+        .map_err(map_player_err)?;
     Ok(gains.to_vec())
 }
 

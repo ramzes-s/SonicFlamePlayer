@@ -173,6 +173,7 @@ ${varsCss}
   window.__SFP_MOUNT_SLOT__ = ${slotJson};
 
   window.addEventListener("message", function(ev) {
+    if (ev.source !== window.parent) return;
     var d = ev.data;
     if (!d) return;
     if (d.__sfp_visualizer) {
@@ -288,8 +289,14 @@ ${varsCss}
 })();
 </script>`;
 
-  if (rawHtml.includes("</head>")) {
-    return rawHtml.replace("</head>", `${sdkInject}\n</head>`);
+  if (/<\/head>/i.test(rawHtml)) {
+    return rawHtml.replace(/<\/head>/i, `${sdkInject}\n</head>`);
   }
-  return `${sdkInject}\n${rawHtml}`;
+  if (/<head(\s[^>]*)?>/i.test(rawHtml)) {
+    return rawHtml.replace(/<head(\s[^>]*)?>/i, (m) => `${m}\n${sdkInject}`);
+  }
+  if (/<body(\s[^>]*)?>/i.test(rawHtml)) {
+    return rawHtml.replace(/<body(\s[^>]*)?>/i, (m) => `${m}\n${sdkInject}`);
+  }
+  return `<!DOCTYPE html><html><head>${sdkInject}</head><body>${rawHtml}</body></html>`;
 }

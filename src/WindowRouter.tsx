@@ -13,7 +13,7 @@ import { OnlineCoverSearchWindow } from "./components/OnlineCoverSearchWindow";
 import { OnlineTrackSearchWindow } from "./components/OnlineTrackSearchWindow";
 import { MoveTrackWindow } from "./components/MoveTrackWindow";
 import { MiniPlayerWidget } from "./components/MiniPlayerWidget";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   invokeGetAllSettings,
@@ -22,45 +22,11 @@ import {
   invokeSetEqualizerGains,
   invokeSetEqualizerEnabled,
   invokeOpenSubwindow,
+  safeListen,
 } from "./utils/audioBridge";
 import { AccentSoftenMode, normalizeSoftenMode, softenAccentColor } from "./utils/colorExtractor";
-import { applyThemeToDocument, computeContrastTextForHex } from "./themes/registry";
-
-export function applyAccentColor(hex: string) {
-  if (!hex) return;
-  document.documentElement.style.setProperty("--accent-color", hex);
-  let clean = hex.replace("#", "");
-  if (clean.length === 3) {
-    clean = clean.split("").map((c) => c + c).join("");
-  }
-  const r = parseInt(clean.substring(0, 2), 16) || 251;
-  const g = parseInt(clean.substring(2, 4), 16) || 191;
-  const b = parseInt(clean.substring(4, 6), 16) || 36;
-  document.documentElement.style.setProperty("--accent-color-rgb", `${r}, ${g}, ${b}`);
-  document.documentElement.style.setProperty("--accent-glow", `rgba(${r}, ${g}, ${b}, 0.35)`);
-  document.documentElement.style.setProperty("--accent-subtle", `rgba(${r}, ${g}, ${b}, 0.12)`);
-  document.documentElement.style.setProperty("--sf-text-on-accent", computeContrastTextForHex(hex));
-}
-
-// Helper to close native subwindow via Tauri API
-const closeCurrentSubwindow = async () => {
-  try {
-    const win = getCurrentWindow();
-    // Allow any pending IPC events to flush before closing the webview
-    await new Promise((r) => setTimeout(r, 60));
-    try {
-      await win.close();
-    } catch {
-      await win.destroy();
-    }
-  } catch (err) {
-    try {
-      window.close();
-    } catch {
-      // ignore
-    }
-  }
-};
+import { applyThemeToDocument } from "./themes/registry";
+import { applyAccentColorCssVars, closeCurrentSubwindow } from "./utils/windowHelpers";
 
 // Standalone Equalizer View
 const StandaloneEqualizer: React.FC = () => {
@@ -98,40 +64,35 @@ const StandaloneEqualizer: React.FC = () => {
       })
       .catch(() => {});
 
-    let unlistenGains: (() => void) | undefined;
-    let unlistenEnabled: (() => void) | undefined;
-    let unlistenAutoGenre: (() => void) | undefined;
-    let unlistenGenre: (() => void) | undefined;
-
-    listen<{ gains: number[] }>("equalizer-gains-changed", (e) => {
+    const unlistenGains = safeListen<{ gains: number[] }>("equalizer-gains-changed", (e) => {
       if (Array.isArray(e.payload?.gains) && e.payload.gains.length === 10) {
         setGains(e.payload.gains);
       }
-    }).then((fn) => { unlistenGains = fn; });
+    });
 
-    listen<{ enabled: boolean }>("equalizer-enabled-changed", (e) => {
+    const unlistenEnabled = safeListen<{ enabled: boolean }>("equalizer-enabled-changed", (e) => {
       if (e.payload?.enabled !== undefined) {
         setIsEnabled(e.payload.enabled);
       }
-    }).then((fn) => { unlistenEnabled = fn; });
+    });
 
-    listen<{ autoGenre: boolean }>("equalizer-auto-genre-changed", (e) => {
+    const unlistenAutoGenre = safeListen<{ autoGenre: boolean }>("equalizer-auto-genre-changed", (e) => {
       if (e.payload?.autoGenre !== undefined) {
         setIsAutoGenre(e.payload.autoGenre);
       }
-    }).then((fn) => { unlistenAutoGenre = fn; });
+    });
 
-    listen<{ genre?: string }>("active-track-genre-changed", (e) => {
+    const unlistenGenre = safeListen<{ genre?: string }>("active-track-genre-changed", (e) => {
       if (typeof e.payload?.genre === "string") {
         setCurrentGenre(e.payload.genre);
       }
-    }).then((fn) => { unlistenGenre = fn; });
+    });
 
     return () => {
-      if (unlistenGains) unlistenGains();
-      if (unlistenEnabled) unlistenEnabled();
-      if (unlistenAutoGenre) unlistenAutoGenre();
-      if (unlistenGenre) unlistenGenre();
+      unlistenGains();
+      unlistenEnabled();
+      unlistenAutoGenre();
+      unlistenGenre();
     };
   }, []);
 
@@ -159,7 +120,7 @@ const StandaloneEqualizer: React.FC = () => {
     <div className="standalone-window">
       <EqualizerModal
         isOpen={true}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
         gains={gains}
         onGainsChange={handleGainsChange}
         isEnabled={isEnabled}
@@ -189,7 +150,7 @@ const StandaloneSettings: React.FC = () => {
       }
       const active = all.active_accent_color || all.accent_color;
       if (active) {
-        applyAccentColor(softenAccentColor(active, soften));
+        applyAccentColorCssVars(softenAccentColor(active, soften));
       }
       const dynRaw = all.dynamic_accent_color ?? all.dynamic_color;
       if (dynRaw !== undefined) {
@@ -203,23 +164,16 @@ const StandaloneSettings: React.FC = () => {
       }
     });
 
-    let unlisten: (() => void) | undefined;
-    listen<{ accentColor: string }>("accent-color-changed", (e) => {
+    return safeListen<{ accentColor: string }>("accent-color-changed", (e) => {
       if (e.payload?.accentColor) {
-        applyAccentColor(e.payload.accentColor);
+        applyAccentColorCssVars(e.payload.accentColor);
       }
-    }).then((fn) => {
-      unlisten = fn;
     });
-
-    return () => {
-      if (unlisten) unlisten();
-    };
   }, []);
 
   const handleAccentColorChange = async (color: string) => {
     setAccentColor(color);
-    applyAccentColor(softenAccentColor(color, softenAccentMode));
+    applyAccentColorCssVars(softenAccentColor(color, softenAccentMode));
     await invokeSaveSetting("accent_color", color);
     try {
       await emit("settings-changed", { key: "accent_color", value: color });
@@ -238,7 +192,7 @@ const StandaloneSettings: React.FC = () => {
     setSoftenAccentMode(mode);
     await invokeSaveSetting("soften_accent_color", mode);
     if (!dynamicColorEnabled) {
-      applyAccentColor(softenAccentColor(accentColor, mode));
+      applyAccentColorCssVars(softenAccentColor(accentColor, mode));
     }
     try {
       await emit("settings-changed", { key: "soften_accent_color", value: mode });
@@ -265,7 +219,7 @@ const StandaloneSettings: React.FC = () => {
     <div className="standalone-window">
       <SettingsModal
         isOpen={true}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
         accentColor={accentColor}
         onAccentColorChange={handleAccentColorChange}
         dynamicColorEnabled={dynamicColorEnabled}
@@ -274,7 +228,7 @@ const StandaloneSettings: React.FC = () => {
         onChangeSoftenAccentMode={handleChangeSoftenAccentMode}
         onOpenFolderScanner={() => {
           emit("request-first-launch-scanner").catch(() => {});
-          closeCurrentSubwindow();
+          closeCurrentSubwindow(60);
         }}
         playlistDisplayMode={playlistDisplayMode}
         onChangePlaylistDisplayMode={handleChangePlaylistDisplayMode}
@@ -290,17 +244,11 @@ const StandaloneTagEditor: React.FC<{ filePath: string }> = ({ filePath: initial
   const [currentFilePath, setCurrentFilePath] = useState<string>(initialFilePath);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listen<{ filePath: string }>("tag-editor-change-file", (e) => {
+    return safeListen<{ filePath: string }>("tag-editor-change-file", (e) => {
       if (e.payload?.filePath) {
         setCurrentFilePath(e.payload.filePath);
       }
-    }).then((fn) => {
-      unlisten = fn;
     });
-    return () => {
-      if (unlisten) unlisten();
-    };
   }, []);
 
   const handleSaved = async (updatedTags?: any) => {
@@ -332,7 +280,7 @@ const StandaloneTagEditor: React.FC<{ filePath: string }> = ({ filePath: initial
         key={currentFilePath}
         isOpen={true}
         filePath={currentFilePath}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
         onSaved={handleSaved}
         onDeleted={handleDeleted}
         onMoved={handleMoved}
@@ -356,7 +304,7 @@ const StandaloneFolderBrowser: React.FC<{ initialFolder?: string | null }> = ({ 
     <div className="standalone-window folder-browser-window">
       <FolderBrowserModal
         isOpen={true}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
         onSelectFolder={handleSelectFolder}
         initialFolderPath={initialFolder || undefined}
       />
@@ -380,7 +328,7 @@ const StandalonePlaylists: React.FC<{ track?: string | null }> = ({ track }) => 
       <PlaylistsModal
         isOpen={true}
         trackToAddToPlaylist={track}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
         onSelectPlaylist={handleSelectPlaylist}
       />
     </div>
@@ -393,7 +341,7 @@ const StandaloneFlacDownloader: React.FC = () => {
     <div className="standalone-window">
       <FlacDownloaderModal
         isOpen={true}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
       />
     </div>
   );
@@ -405,7 +353,7 @@ const StandaloneYmDownloader: React.FC = () => {
     <div className="standalone-window">
       <YmDownloaderModal
         isOpen={true}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
       />
     </div>
   );
@@ -430,7 +378,7 @@ const StandaloneLibrary: React.FC = () => {
     <div className="standalone-window">
       <LibraryModal
         isOpen={true}
-        onClose={closeCurrentSubwindow}
+        onClose={() => closeCurrentSubwindow(60)}
         onEditTags={handleOpenTagEditor}
       />
     </div>
@@ -526,7 +474,7 @@ export const WindowRouter: React.FC = () => {
         pluginParam = sp.get("plugin");
         const acc = sp.get("accent");
         if (acc) {
-          applyAccentColor(acc);
+          applyAccentColorCssVars(acc);
         }
       } catch {}
     }
@@ -598,7 +546,7 @@ export const WindowRouter: React.FC = () => {
         pluginParam = sp.get("plugin");
         const acc = sp.get("accent");
         if (acc) {
-          applyAccentColor(acc);
+          applyAccentColorCssVars(acc);
         }
       } catch {}
     }
@@ -652,46 +600,36 @@ export const WindowRouter: React.FC = () => {
 
   // Set theme & accent color: live sync from main player window + SQLite fallback
   useEffect(() => {
-    let unlistenAccent: (() => void) | undefined;
-    let unlistenTheme: (() => void) | undefined;
-    let unlistenSettings: (() => void) | undefined;
-
-    listen<{ accentColor: string }>("accent-color-changed", (e) => {
+    const unlistenAccent = safeListen<{ accentColor: string }>("accent-color-changed", (e) => {
       if (e.payload?.accentColor) {
-        applyAccentColor(e.payload.accentColor);
+        applyAccentColorCssVars(e.payload.accentColor);
       }
-    }).then((fn) => {
-      unlistenAccent = fn;
     });
 
-    listen<{ themeId: string }>("theme-changed", (e) => {
+    const unlistenTheme = safeListen<{ themeId: string }>("theme-changed", (e) => {
       if (e.payload?.themeId) {
         applyThemeToDocument(e.payload.themeId);
       }
-    }).then((fn) => {
-      unlistenTheme = fn;
     });
 
-    listen<{ key: string; value: string }>("settings-changed", (e) => {
+    const unlistenSettings = safeListen<{ key: string; value: string }>("settings-changed", (e) => {
       if (e.payload?.key === "ui_theme") {
         applyThemeToDocument(e.payload.value);
       }
-    }).then((fn) => {
-      unlistenSettings = fn;
     });
 
     invokeGetAllSettings().then((all) => {
       applyThemeToDocument(all.ui_theme);
       const active = all.active_accent_color || all.accent_color;
       if (active && !document.documentElement.style.getPropertyValue("--accent-color")) {
-        applyAccentColor(active);
+        applyAccentColorCssVars(active);
       }
     });
 
     return () => {
-      if (unlistenAccent) unlistenAccent();
-      if (unlistenTheme) unlistenTheme();
-      if (unlistenSettings) unlistenSettings();
+      unlistenAccent();
+      unlistenTheme();
+      unlistenSettings();
     };
   }, []);
 
@@ -750,7 +688,6 @@ export const WindowRouter: React.FC = () => {
       return;
     }
 
-    let unlistenCover: (() => void) | undefined;
     let raf1 = 0;
     let raf2 = 0;
 
@@ -793,15 +730,13 @@ export const WindowRouter: React.FC = () => {
       }, 680);
     };
 
-    listen<{ coverUrl?: string }>("active-cover-changed", (e) => {
+    const unlistenCover = safeListen<{ coverUrl?: string }>("active-cover-changed", (e) => {
       applyNextCover(e.payload?.coverUrl || "");
-    }).then((fn) => {
-      unlistenCover = fn;
-      emit("request-active-cover").catch(() => {});
     });
+    emit("request-active-cover").catch(() => {});
 
     return () => {
-      if (unlistenCover) unlistenCover();
+      unlistenCover();
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
       if (subCoverFadeRef.current) {

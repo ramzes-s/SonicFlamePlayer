@@ -340,9 +340,18 @@ pub async fn check_app_update_cmd(
 
 fn is_allowed_github_download_url(url: &str) -> bool {
     let trimmed = url.trim();
-    trimmed.starts_with("https://github.com/ramzes-s/SonicFlamePlayer/")
-        || trimmed.starts_with("https://objects.githubusercontent.com/")
-        || trimmed.starts_with("https://release-assets.githubusercontent.com/")
+    if !trimmed.starts_with("https://github.com/ramzes-s/SonicFlamePlayer/") {
+        return false;
+    }
+    if let Ok(parsed) = reqwest::Url::parse(trimmed) {
+        parsed.scheme() == "https"
+            && parsed.host_str() == Some("github.com")
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+            && parsed.path().starts_with("/ramzes-s/SonicFlamePlayer/")
+    } else {
+        false
+    }
 }
 
 fn sanitize_setup_filename(raw: Option<&str>) -> String {
@@ -374,9 +383,7 @@ fn launch_installer_detached(path: &PathBuf) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let path_str = path.to_string_lossy().to_string();
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path_str])
+        std::process::Command::new(path)
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("Не удалось запустить установщик: {}", e))?;

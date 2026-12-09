@@ -5,7 +5,7 @@ import {
   OnlineCoverResultDto,
 } from "../utils/audioBridge";
 import { emit } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { closeCurrentSubwindow } from "../utils/windowHelpers";
 
 interface OnlineCoverSearchWindowProps {
   initialQuery?: string;
@@ -16,14 +16,7 @@ export const OnlineCoverSearchWindow: React.FC<OnlineCoverSearchWindowProps> = (
   const [results, setResults] = useState<OnlineCoverResultDto[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
-  const handleClose = async () => {
-    try {
-      const win = getCurrentWindow();
-      await win.close();
-    } catch {
-      window.close();
-    }
-  };
+  const handleClose = () => closeCurrentSubwindow();
 
   const handleSearch = async (targetQuery?: string) => {
     const q = targetQuery !== undefined ? targetQuery : query;

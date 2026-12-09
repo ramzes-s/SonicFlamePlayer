@@ -202,6 +202,7 @@ pub fn toggle_plugin_cmd(
     name: String,
     enabled: bool,
 ) -> Result<(), String> {
+    crate::plugins::validate_plugin_id(&name)?;
     if !enabled {
         if let Some(w) = app.get_webview_window(&format!("plugin-host-{}", name)) {
             let _ = w.close();

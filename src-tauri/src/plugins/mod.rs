@@ -10,6 +10,7 @@
 //! - No plugin logic, UI, or list is hardcoded in the player binary.
 
 pub mod wasm_host;
+pub mod webm_opus;
 
 use std::collections::HashMap;
 use std::fs;
@@ -230,17 +231,22 @@ pub fn unpack_sfp_bundle(data: &[u8]) -> Result<SfpPluginBundle, String> {
         )
         .map_err(|_| "Не удалось расшифровать или проверить целостность .sfp пакета".to_string())?;
 
-    let mut decoder = DeflateDecoder::new(&compressed[..]);
+    const MAX_SFP_UNCOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
+    let decoder = DeflateDecoder::new(&compressed[..]);
     let mut raw_json = Vec::new();
     decoder
+        .take((MAX_SFP_UNCOMPRESSED_BYTES + 1) as u64)
         .read_to_end(&mut raw_json)
         .map_err(|e| format!("Ошибка распаковки .sfp: {}", e))?;
+    if raw_json.len() > MAX_SFP_UNCOMPRESSED_BYTES {
+        return Err("Размер распакованного .sfp пакета превышает допустимый лимит (64 МБ)".to_string());
+    }
 
     serde_json::from_slice::<SfpPluginBundle>(&raw_json)
         .map_err(|e| format!("Некорректный манифест внутри .sfp: {}", e))
 }
 
-fn validate_plugin_id(name: &str) -> Result<(), String> {
+pub fn validate_plugin_id(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > 64 {
         return Err("Некорректная длина имени плагина".into());
     }

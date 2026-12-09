@@ -3,9 +3,9 @@
 pub mod audio;
 pub mod db;
 pub mod scanner;
-pub mod watcher;
 pub mod tags;
 pub mod analysis;
+pub mod logger;
 pub mod plugins;
 pub mod windows_integration;
 pub mod web;
@@ -30,6 +30,7 @@ impl web::WebAppBridge for TauriWebBridge {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    logger::init_error_logger();
     let player = std::sync::Arc::new(AudioPlayer::new().expect("Failed to initialize audio engine"));
     let db = db::init_db_pool().expect("Failed to initialize SQLite database pool");
     let scan_cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -393,6 +394,9 @@ pub fn run() {
             commands::check_app_update_cmd,
             commands::dismiss_update_badge_cmd,
             commands::download_and_run_update_cmd,
+            // Error Logger
+            logger::log_frontend_error_cmd,
+            logger::open_error_log_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -32,7 +32,9 @@ import { EmbeddedPluginSlot } from "./components/EmbeddedPluginSlot";
 import { Track, SidebarTab } from "./types";
 import { listen, emit } from "@tauri-apps/api/event";
 import { AccentSoftenMode, normalizeSoftenMode, softenAccentColor } from "./utils/colorExtractor";
-import { applyThemeToDocument, computeContrastTextForHex } from "./themes/registry";
+import { applyThemeToDocument } from "./themes/registry";
+import { applyAccentColorCssVars } from "./utils/windowHelpers";
+import { safeListen } from "./utils/audioBridge";
 import { SettingsIcon } from "./assets/icons";
 import {
   invokePlayTrack,
@@ -257,7 +259,9 @@ export const App: React.FC = () => {
   }, [refreshPlugins]);
 
   // Load tracks for playlist kind (supports normal playlists and folder playlists)
+  const playlistLoadSeqRef = useRef(0);
   const loadPlaylistTracks = useCallback(async (kind: string, overrideSort?: string) => {
+    const reqSeq = ++playlistLoadSeqRef.current;
     beginLoading();
     try {
       const currentSort = overrideSort || sortMode;
@@ -273,6 +277,10 @@ export const App: React.FC = () => {
         if (dbTracks && dbTracks.length > 0) {
           loaded = dbTracks;
         }
+      }
+
+      if (reqSeq !== playlistLoadSeqRef.current) {
+        return [];
       }
 
       // Never re-shuffle an already shuffled playlist during background refreshes / watcher updates!
@@ -401,7 +409,7 @@ export const App: React.FC = () => {
           setPlaylistDisplayMode(all.playlist_display_mode as any);
         }
         if (all.show_bitrate_badge !== undefined) {
-          setShowBitrateBadge(all.show_bitrate_badge === "true");
+          setShowBitrateBadge(all.show_bitrate_badge === "true" || all.show_bitrate_badge === "1");
         }
         if (all.playlist_sort_mode) {
           setSortMode(all.playlist_sort_mode);
@@ -516,12 +524,15 @@ export const App: React.FC = () => {
 
   // Reply to newly opened subwindows requesting the current active cover
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listen("request-active-cover", () => {
+    const unlistenCoverReq = safeListen("request-active-cover", () => {
       emit("active-cover-changed", { coverUrl: windowCoverBaseRef.current || "" }).catch(() => {});
-    }).then((fn) => { unlisten = fn; });
+    });
+    const unlistenScannerReq = safeListen("request-first-launch-scanner", () => {
+      setIsFirstLaunchOpen(true);
+    });
     return () => {
-      if (unlisten) unlisten();
+      unlistenCoverReq();
+      unlistenScannerReq();
     };
   }, []);
 
@@ -531,18 +542,7 @@ export const App: React.FC = () => {
     const effectiveMode = modeOverride !== undefined ? modeOverride : softenAccentMode;
     const effectiveHex = softenAccentColor(rawHex, effectiveMode);
     setDisplayedAccentColor(effectiveHex);
-    document.documentElement.style.setProperty("--accent-color", effectiveHex);
-    let clean = effectiveHex.replace("#", "");
-    if (clean.length === 3) {
-      clean = clean.split("").map((c) => c + c).join("");
-    }
-    const r = parseInt(clean.substring(0, 2), 16) || 251;
-    const g = parseInt(clean.substring(2, 4), 16) || 191;
-    const b = parseInt(clean.substring(4, 6), 16) || 36;
-    document.documentElement.style.setProperty("--accent-color-rgb", `${r}, ${g}, ${b}`);
-    document.documentElement.style.setProperty("--accent-glow", `rgba(${r}, ${g}, ${b}, 0.35)`);
-    document.documentElement.style.setProperty("--accent-subtle", `rgba(${r}, ${g}, ${b}, 0.12)`);
-    document.documentElement.style.setProperty("--sf-text-on-accent", computeContrastTextForHex(effectiveHex));
+    applyAccentColorCssVars(effectiveHex);
     emit("accent-color-changed", { accentColor: effectiveHex }).catch(() => {});
     invokeSaveSetting("active_accent_color", effectiveHex);
   }, [softenAccentMode]);
@@ -1146,7 +1146,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!isPlaying) return;
 
+    let polling = false;
     const interval = setInterval(async () => {
+      if (polling) return;
+      polling = true;
       try {
         const status = await invokeGetPlaybackStatus();
         if (status) {
@@ -1197,6 +1200,8 @@ export const App: React.FC = () => {
         }
       } catch {
         // ignore
+      } finally {
+        polling = false;
       }
     }, 200);
 
@@ -1574,16 +1579,24 @@ export const App: React.FC = () => {
   }, []);
 
   const handleTrackDeleted = (trackId: string) => {
-    setTracks((prev) => prev.filter((t) => t.id !== trackId));
-    if (currentTrack?.id === trackId && tracks.length > 1) {
-      handleNext(false);
+    const idx = tracks.findIndex((t) => t.id === trackId);
+    const nextTracks = tracks.filter((t) => t.id !== trackId);
+    tracksRef.current = nextTracks;
+    setTracks(nextTracks);
+    if (currentTrack?.id === trackId && nextTracks.length > 0) {
+      const nextIdx = idx >= 0 ? idx % nextTracks.length : 0;
+      handleSelectTrack(nextTracks[nextIdx], true);
     }
   };
 
   const handleTrackDeletedByPath = (filePath: string) => {
-    setTracks((prev) => prev.filter((t) => t.filePath !== filePath));
-    if (currentTrack?.filePath === filePath && tracks.length > 1) {
-      handleNext(false);
+    const idx = tracks.findIndex((t) => t.filePath === filePath);
+    const nextTracks = tracks.filter((t) => t.filePath !== filePath);
+    tracksRef.current = nextTracks;
+    setTracks(nextTracks);
+    if (currentTrack?.filePath === filePath && nextTracks.length > 0) {
+      const nextIdx = idx >= 0 ? idx % nextTracks.length : 0;
+      handleSelectTrack(nextTracks[nextIdx], true);
     }
   };
 
@@ -1691,7 +1704,7 @@ export const App: React.FC = () => {
             } else if (e.payload.key === "playlist_display_mode") {
               setPlaylistDisplayMode(e.payload.value as "artist_top" | "title_top");
             } else if (e.payload.key === "show_bitrate_badge") {
-              setShowBitrateBadge(e.payload.value === "true");
+              setShowBitrateBadge(e.payload.value === "true" || e.payload.value === "1");
             } else if (e.payload.key === "mini_widget_on_minimize") {
               setMiniWidgetOnMinimize(e.payload.value === "true" || e.payload.value === "1");
             } else if (e.payload.key === "max_similar_tracks") {
@@ -2380,7 +2393,7 @@ export const App: React.FC = () => {
         dynamicColorEnabled={dynamicColorEnabled}
         onToggleDynamicColor={(en) => {
           setDynamicColorEnabled(en);
-          invokeSaveSetting("dynamic_color", String(en));
+          invokeSaveSetting("dynamic_accent_color", String(en));
         }}
         softenAccentMode={softenAccentMode}
         onChangeSoftenAccentMode={(mode) => {

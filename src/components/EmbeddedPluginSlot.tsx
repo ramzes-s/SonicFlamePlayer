@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
 import {
   PluginUiBundleDto,
   VisualizerFrameDto,
   invokeCallPluginAction,
   invokeGetPluginUiBundle,
   invokeSetVisualizerActive,
+  safeListen,
 } from "../utils/audioBridge";
 import {
   buildInjectedPluginHtml,
@@ -29,15 +30,9 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
-    let unlistenPlugins: (() => void) | undefined;
-    listen("plugins-changed", () => {
+    return safeListen("plugins-changed", () => {
       setReloadTick((t) => t + 1);
-    }).then((fn) => {
-      unlistenPlugins = fn;
     });
-    return () => {
-      if (unlistenPlugins) unlistenPlugins();
-    };
   }, []);
 
   useEffect(() => {
@@ -77,27 +72,16 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
       return;
     }
 
-    let unlisten: (() => void) | undefined;
-    let active = true;
-
     invokeSetVisualizerActive(true);
-    listen<VisualizerFrameDto>("visualizer-frame", (event) => {
-      if (!active) return;
+    const unlisten = safeListen<VisualizerFrameDto>("visualizer-frame", (event) => {
       iframeRef.current?.contentWindow?.postMessage(
         { __sfp_visualizer: true, frame: event.payload },
         "*"
       );
-    }).then((fn) => {
-      if (!active) {
-        fn();
-      } else {
-        unlisten = fn;
-      }
     });
 
     return () => {
-      active = false;
-      if (unlisten) unlisten();
+      unlisten();
       invokeSetVisualizerActive(false);
     };
   }, [bundle, hasVisualizerPerm, isVisible, isPluginEnabled]);
@@ -153,8 +137,7 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
   }, [pluginName]);
 
   useEffect(() => {
-    let unlistenCustom: (() => void) | undefined;
-    listen<{ pluginName?: string; name?: string; data?: unknown }>(
+    return safeListen<{ pluginName?: string; name?: string; data?: unknown }>(
       "plugin-custom-event",
       (event) => {
         if (event.payload?.pluginName !== pluginName || !event.payload?.name) return;
@@ -175,13 +158,7 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
           "*"
         );
       }
-    ).then((fn) => {
-      unlistenCustom = fn;
-    });
-
-    return () => {
-      if (unlistenCustom) unlistenCustom();
-    };
+    );
   }, [pluginName]);
 
   const syncIframeTheme = useCallback(() => {
@@ -201,25 +178,19 @@ export const EmbeddedPluginSlot: React.FC<EmbeddedPluginSlotProps> = ({
       attributeFilter: ["style", "data-theme"],
     });
 
-    let unlistenAccent: (() => void) | undefined;
-    let unlistenTheme: (() => void) | undefined;
-    listen("accent-color-changed", () => {
+    const unlistenAccent = safeListen("accent-color-changed", () => {
       requestAnimationFrame(syncIframeTheme);
-    }).then((fn) => {
-      unlistenAccent = fn;
     });
-    listen("theme-changed", () => {
+    const unlistenTheme = safeListen("theme-changed", () => {
       requestAnimationFrame(syncIframeTheme);
-    }).then((fn) => {
-      unlistenTheme = fn;
     });
 
     syncIframeTheme();
 
     return () => {
       observer.disconnect();
-      if (unlistenAccent) unlistenAccent();
-      if (unlistenTheme) unlistenTheme();
+      unlistenAccent();
+      unlistenTheme();
     };
   }, [syncIframeTheme]);
 

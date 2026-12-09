@@ -648,8 +648,6 @@ pub fn delete_file_to_trash(state: State<'_, AppState>, filepath: String) -> Res
         .ok();
     conn.execute("DELETE FROM tracks WHERE filepath = ?1", rusqlite::params![filepath])
         .map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM favorites WHERE filepath = ?1", rusqlite::params![filepath])
-        .ok();
     conn.execute("DELETE FROM playlist_tracks WHERE track_filepath = ?1", rusqlite::params![filepath])
         .ok();
     if let Some(ref art) = artist_name {
@@ -693,9 +691,14 @@ pub(crate) fn move_track_in_library(
         .unwrap_or_default();
 
     if !library_root.is_empty() {
-        let norm_root = library_root.replace('/', "\\").trim_end_matches(['/', '\\']).to_lowercase();
-        let norm_dest = dest_folder.replace('/', "\\").trim_end_matches(['/', '\\']).to_lowercase();
-        if !norm_dest.starts_with(&norm_root) {
+        let allowed = match (
+            std::fs::canonicalize(&library_root),
+            std::fs::canonicalize(dest_dir),
+        ) {
+            (Ok(canon_root), Ok(canon_dest)) => canon_dest.starts_with(&canon_root),
+            _ => false,
+        };
+        if !allowed {
             return Err("Перемещение запрещено: целевая папка находится вне основной библиотеки музыки".to_string());
         }
     }
@@ -736,9 +739,14 @@ pub(crate) fn move_track_in_library(
     }
 
     // Move file physically on disk (rename or fallback to copy + delete)
+    let mut moved_via_copy = false;
     if std::fs::rename(src, &new_path).is_err() {
         std::fs::copy(src, &new_path).map_err(|e| format!("Не удалось скопировать файл: {}", e))?;
-        let _ = std::fs::remove_file(src);
+        if let Err(e) = std::fs::remove_file(src) {
+            let _ = std::fs::remove_file(&new_path);
+            return Err(format!("Не удалось удалить исходный файл после копирования: {}", e));
+        }
+        moved_via_copy = true;
     }
 
     let new_filepath = new_path.to_string_lossy().to_string();
@@ -752,23 +760,36 @@ pub(crate) fn move_track_in_library(
         )
         .ok();
 
-    {
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
-        tx.execute_batch("PRAGMA foreign_keys = OFF;")
+    let db_res: Result<(), String> = (|| {
+        conn.execute_batch("PRAGMA foreign_keys = OFF;")
             .map_err(|e| e.to_string())?;
-        tx.execute(
-            "UPDATE tracks SET filepath = ?1 WHERE filepath = ?2",
-            rusqlite::params![new_filepath, old_filepath],
-        )
-        .map_err(|e| format!("Ошибка обновления пути в tracks: {}", e))?;
-        tx.execute(
-            "UPDATE playlist_tracks SET track_filepath = ?1 WHERE track_filepath = ?2",
-            rusqlite::params![new_filepath, old_filepath],
-        )
-        .map_err(|e| format!("Ошибка обновления пути в playlist_tracks: {}", e))?;
-        tx.execute_batch("PRAGMA foreign_keys = ON;")
-            .map_err(|e| e.to_string())?;
-        tx.commit().map_err(|e| e.to_string())?;
+        let tx_res: Result<(), String> = (|| {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE tracks SET filepath = ?1 WHERE filepath = ?2",
+                rusqlite::params![new_filepath, old_filepath],
+            )
+            .map_err(|e| format!("Ошибка обновления пути в tracks: {}", e))?;
+            tx.execute(
+                "UPDATE playlist_tracks SET track_filepath = ?1 WHERE track_filepath = ?2",
+                rusqlite::params![new_filepath, old_filepath],
+            )
+            .map_err(|e| format!("Ошибка обновления пути в playlist_tracks: {}", e))?;
+            tx.commit().map_err(|e| e.to_string())
+        })();
+        let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
+        tx_res
+    })();
+
+    if let Err(err) = db_res {
+        if moved_via_copy {
+            if std::fs::copy(&new_path, src).is_ok() {
+                let _ = std::fs::remove_file(&new_path);
+            }
+        } else {
+            let _ = std::fs::rename(&new_path, src);
+        }
+        return Err(err);
     }
 
     if let Some(pl) = player {
@@ -779,11 +800,37 @@ pub(crate) fn move_track_in_library(
     }
     invalidate_artists_cache();
 
-    // If session_state contains old_filepath, update it
+    // If session_state contains old_filepath, update it via JSON traversal (handles Windows backslash escaping)
     if let Ok(Some(sess)) = queries::get_setting(conn, "session_state") {
-        if sess.contains(old_filepath) {
-            let updated_sess = sess.replace(old_filepath, &new_filepath);
-            let _ = queries::save_setting(conn, "session_state", &updated_sess);
+        if let Ok(mut json_val) = serde_json::from_str::<serde_json::Value>(&sess) {
+            fn replace_json_str(val: &mut serde_json::Value, old_s: &str, new_s: &str) -> bool {
+                match val {
+                    serde_json::Value::String(s) if s == old_s => {
+                        *s = new_s.to_string();
+                        true
+                    }
+                    serde_json::Value::Array(arr) => {
+                        let mut changed = false;
+                        for item in arr {
+                            changed |= replace_json_str(item, old_s, new_s);
+                        }
+                        changed
+                    }
+                    serde_json::Value::Object(map) => {
+                        let mut changed = false;
+                        for (_, v) in map.iter_mut() {
+                            changed |= replace_json_str(v, old_s, new_s);
+                        }
+                        changed
+                    }
+                    _ => false,
+                }
+            }
+            if replace_json_str(&mut json_val, old_filepath, &new_filepath) {
+                if let Ok(updated_sess) = serde_json::to_string(&json_val) {
+                    let _ = queries::save_setting(conn, "session_state", &updated_sess);
+                }
+            }
         }
     }
 

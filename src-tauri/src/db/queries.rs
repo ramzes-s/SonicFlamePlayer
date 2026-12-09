@@ -155,10 +155,24 @@ pub fn get_top_tracks(conn: &Connection, limit: usize) -> Result<Vec<TrackRecord
     Ok(result)
 }
 
+fn escape_like_pattern(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' | '%' | '_' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 pub fn search_tracks(conn: &Connection, query: &str) -> Result<Vec<TrackRecord>> {
-    let pattern = format!("%{}%", query);
+    let pattern = format!("%{}%", escape_like_pattern(query));
     let q = format!(
-        "SELECT {} FROM tracks WHERE title LIKE ?1 OR artist LIKE ?1 OR album LIKE ?1 OR genre LIKE ?1 ORDER BY title ASC LIMIT 200",
+        "SELECT {} FROM tracks WHERE title LIKE ?1 ESCAPE '\\' OR artist LIKE ?1 ESCAPE '\\' OR album LIKE ?1 ESCAPE '\\' OR genre LIKE ?1 ESCAPE '\\' ORDER BY title ASC LIMIT 200",
         TRACK_SELECT_COLS
     );
     let mut stmt = conn.prepare_cached(&q)?;
@@ -172,11 +186,11 @@ pub fn search_tracks(conn: &Connection, query: &str) -> Result<Vec<TrackRecord>>
 
 pub fn get_tracks_by_artist(conn: &Connection, artist: &str) -> Result<Vec<TrackRecord>> {
     let q = format!(
-        "SELECT {} FROM tracks WHERE artist = ?1 OR artist LIKE ?2 ORDER BY album ASC, track_number ASC, title ASC",
+        "SELECT {} FROM tracks WHERE artist = ?1 OR artist LIKE ?2 ESCAPE '\\' ORDER BY album ASC, track_number ASC, title ASC",
         TRACK_SELECT_COLS
     );
     let mut stmt = conn.prepare_cached(&q)?;
-    let pattern = format!("%{}%", artist);
+    let pattern = format!("%{}%", escape_like_pattern(artist));
     let rows = stmt.query_map(params![artist, pattern], map_row_to_track)?;
     let mut result = Vec::new();
     for row in rows {
@@ -211,8 +225,8 @@ pub fn increment_track_play_count(conn: &Connection, filepath: &str) -> Result<(
 }
 
 pub fn get_existing_file_mtimes(conn: &Connection, folder_prefix: &str) -> Result<std::collections::HashMap<String, (i64, i64)>> {
-    let pattern = format!("{}%", folder_prefix);
-    let mut stmt = conn.prepare_cached("SELECT filepath, mtime, size FROM tracks WHERE filepath LIKE ?1")?;
+    let pattern = format!("{}%", escape_like_pattern(folder_prefix));
+    let mut stmt = conn.prepare_cached("SELECT filepath, mtime, size FROM tracks WHERE filepath LIKE ?1 ESCAPE '\\'")?;
     let rows = stmt.query_map(params![pattern], |row| {
         Ok((row.get::<_, String>(0)?, (row.get::<_, i64>(1)?, row.get::<_, i64>(2)?)))
     })?;
@@ -562,8 +576,10 @@ pub fn get_library_stats(conn: &Connection) -> Result<LibraryStatsDto> {
 pub fn reset_database(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM playlist_tracks", [])?;
+    tx.execute("DELETE FROM playlists", [])?;
     tx.execute("DELETE FROM tracks", [])?;
     tx.execute("DELETE FROM folders", [])?;
+    tx.execute("DELETE FROM settings WHERE key = 'session_state'", [])?;
     tx.commit()?;
     Ok(())
 }
@@ -634,13 +650,13 @@ pub fn get_all_library_folders(conn: &Connection, root_path: &str) -> Result<Vec
 
 pub fn get_folder_tracks(conn: &Connection, folder_path: &str) -> Result<Vec<TrackRecord>> {
     let clean = folder_path.trim_end_matches(['/', '\\']);
-    let pattern_bs = format!("{}\\%", clean.replace('/', "\\"));
-    let pattern_fs = format!("{}/%", clean.replace('\\', "/"));
+    let pattern_bs = format!("{}\\%", escape_like_pattern(&clean.replace('/', "\\")));
+    let pattern_fs = format!("{}/%", escape_like_pattern(&clean.replace('\\', "/")));
     let pattern_exact_bs = clean.replace('/', "\\");
     let pattern_exact_fs = clean.replace('\\', "/");
 
     let q = format!(
-        "SELECT {} FROM tracks WHERE filepath LIKE ?1 OR filepath LIKE ?2 OR filepath = ?3 OR filepath = ?4 ORDER BY filepath ASC",
+        "SELECT {} FROM tracks WHERE filepath LIKE ?1 ESCAPE '\\' OR filepath LIKE ?2 ESCAPE '\\' OR filepath = ?3 OR filepath = ?4 ORDER BY filepath ASC",
         TRACK_SELECT_COLS
     );
     let mut stmt = conn.prepare_cached(&q)?;

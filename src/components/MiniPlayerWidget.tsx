@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   invokeGetAllSettings,
   invokeGetCurrentPlayingTrackInfo,
   invokeGetPlaybackStatus,
   invokeRestoreFromMiniWidget,
+  safeListen,
 } from "../utils/audioBridge";
 import "./MiniPlayerWidget.css";
 
@@ -80,60 +81,57 @@ export const MiniPlayerWidget: React.FC = () => {
     document.body.classList.add("mini-widget-mode");
     refreshFromBackend();
 
-    const unlisteners: Array<() => void> = [];
     const handleBlur = () => setIsHovered(false);
     window.addEventListener("blur", handleBlur);
     document.addEventListener("mouseleave", handleBlur);
 
-    (async () => {
-      unlisteners.push(
-        await listen("mini-widget-refresh", () => {
-          setIsHovered(false);
-          pendingPlayStateRef.current = null;
-          refreshFromBackend();
-        })
-      );
-
-      unlisteners.push(
-        await listen<{
-          artist?: string;
-          title?: string;
-          isPlaying?: boolean;
-          accentColor?: string;
-        }>("mini-widget-sync", (e) => {
-          const p = e.payload || {};
-          if (p.artist !== undefined) setArtist((p.artist || "Unknown Artist").trim().slice(0, 45));
-          if (p.title !== undefined) setTitle((p.title || "No Track").trim().slice(0, 45));
-          if (p.isPlaying !== undefined) applySyncedPlaying(p.isPlaying);
-          if (p.accentColor) applyAccent(p.accentColor);
-        })
-      );
-
-      unlisteners.push(
-        await listen<{ accentColor: string }>("accent-color-changed", (e) => {
-          if (e.payload?.accentColor) applyAccent(e.payload.accentColor);
-        })
-      );
-
-      unlisteners.push(
-        await listen<{ key: string; value: string }>("settings-changed", (e) => {
-          if (e.payload?.key === "mini_widget_opacity") {
-            const parsed = parseInt(e.payload.value, 10);
-            if (!isNaN(parsed)) {
-              setOpacity(Math.max(0, Math.min(80, parsed)));
-            }
-          } else if (e.payload?.key === "accent_color" && e.payload.value) {
-            applyAccent(e.payload.value);
+    const unlisteners: Array<() => void> = [
+      safeListen("mini-widget-refresh", () => {
+        setIsHovered(false);
+        pendingPlayStateRef.current = null;
+        refreshFromBackend();
+      }),
+      safeListen<{
+        artist?: string;
+        title?: string;
+        isPlaying?: boolean;
+        accentColor?: string;
+      }>("mini-widget-sync", (e) => {
+        const p = e.payload || {};
+        if (p.artist !== undefined) setArtist((p.artist || "Unknown Artist").trim().slice(0, 45));
+        if (p.title !== undefined) setTitle((p.title || "No Track").trim().slice(0, 45));
+        if (p.isPlaying !== undefined) applySyncedPlaying(p.isPlaying);
+        if (p.accentColor) applyAccent(p.accentColor);
+      }),
+      safeListen<{ accentColor: string }>("accent-color-changed", (e) => {
+        if (e.payload?.accentColor) applyAccent(e.payload.accentColor);
+      }),
+      safeListen<{ key: string; value: string }>("settings-changed", (e) => {
+        if (e.payload?.key === "mini_widget_opacity") {
+          const parsed = parseInt(e.payload.value, 10);
+          if (!isNaN(parsed)) {
+            setOpacity(Math.max(0, Math.min(80, parsed)));
           }
-        })
-      );
-    })();
+        } else if (e.payload?.key === "accent_color" && e.payload.value) {
+          applyAccent(e.payload.value);
+        }
+      }),
+    ];
 
     // Keep state in sync if external controls (media keys / web remote) change playback
+    let polling = false;
     const poll = setInterval(async () => {
-      const status = await invokeGetPlaybackStatus();
-      if (status) {
-        applySyncedPlaying(status.state === "Playing");
+      if (polling) return;
+      polling = true;
+      try {
+        const status = await invokeGetPlaybackStatus();
+        if (status) {
+          applySyncedPlaying(status.state === "Playing");
+        }
+      } catch {
+        // ignore
+      } finally {
+        polling = false;
       }
     }, 500);
 

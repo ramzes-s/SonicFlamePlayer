@@ -1257,6 +1257,9 @@
 .about-links {
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
   margin-top: 4px;
 }
 
@@ -1268,9 +1271,11 @@
   border: none;
   background: transparent;
   color: var(--accent-color, #fbbf24);
+  font-family: inherit;
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
   cursor: pointer;
   transition: opacity 0.2s ease;
 }

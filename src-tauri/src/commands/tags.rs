@@ -22,10 +22,19 @@ use crate::tags::{
     OnlineTrackSearchResult, TrackTags,
 };
 
+const MAX_COVER_CACHE_ENTRIES: usize = 400;
 static COVER_CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
 
 fn get_cover_cache() -> &'static Mutex<HashMap<String, Option<String>>> {
     COVER_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn insert_cover_cache(key: String, val: Option<String>) {
+    let mut cache = get_cover_cache().lock();
+    if cache.len() >= MAX_COVER_CACHE_ENTRIES && !cache.contains_key(&key) {
+        cache.clear();
+    }
+    cache.insert(key, val);
 }
 
 fn sha256_hex_24(bytes: &[u8]) -> String {
@@ -168,7 +177,7 @@ pub fn get_track_cover_cmd(filepath: String) -> Result<Option<String>, String> {
                 let b64 = BASE64_STANDARD.encode(&bytes);
                 format!("data:{};base64,{}", mime, b64)
             });
-            get_cover_cache().lock().insert(filepath, found.clone());
+            insert_cover_cache(filepath, found.clone());
             Ok(found)
         }
         Err(()) => {
@@ -448,19 +457,49 @@ pub fn rename_track_file_cmd(
 
     let new_filepath_str = target_path.to_string_lossy().to_string();
 
-    // Update SQLite database references in transaction
-    let mut conn = state.db.get().map_err(|e| e.to_string())?;
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    tx.execute(
-        "UPDATE tracks SET filepath = ?1 WHERE filepath = ?2",
-        rusqlite::params![new_filepath_str, filepath],
-    ).map_err(|e| e.to_string())?;
-    tx.execute(
-        "UPDATE playlist_tracks SET track_filepath = ?1 WHERE track_filepath = ?2",
-        rusqlite::params![new_filepath_str, filepath],
-    ).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
+    // Update SQLite database references in transaction (disable FK checks outside transaction for PK update)
+    let mut conn = match state.db.get() {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = fs::rename(&target_path, src);
+            return Err(e.to_string());
+        }
+    };
+    let artist_name: Option<String> = conn
+        .query_row(
+            "SELECT artist FROM tracks WHERE filepath = ?1",
+            rusqlite::params![filepath],
+            |r| r.get(0),
+        )
+        .ok();
+    let db_res: Result<(), String> = (|| {
+        conn.execute_batch("PRAGMA foreign_keys = OFF;")
+            .map_err(|e| e.to_string())?;
+        let tx_res: Result<(), String> = (|| {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE tracks SET filepath = ?1 WHERE filepath = ?2",
+                rusqlite::params![new_filepath_str, filepath],
+            ).map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE playlist_tracks SET track_filepath = ?1 WHERE track_filepath = ?2",
+                rusqlite::params![new_filepath_str, filepath],
+            ).map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())
+        })();
+        let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
+        tx_res
+    })();
 
+    if let Err(err) = db_res {
+        let _ = fs::rename(&target_path, src);
+        return Err(err);
+    }
+
+    state.player.update_active_filepath(&filepath, &new_filepath_str);
+    if let Some(ref art) = artist_name {
+        invalidate_artist_collage_cache(art);
+    }
     get_cover_cache().lock().remove(&filepath);
     crate::commands::library::invalidate_artists_cache();
 

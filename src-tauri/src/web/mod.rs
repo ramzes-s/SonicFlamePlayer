@@ -4,7 +4,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -17,6 +17,36 @@ use crate::audio::{AudioPlayer, PlaybackState};
 use crate::db::{queries, DbPool};
 
 const FAVICON_BYTES: &[u8] = include_bytes!("../../icons/icon.ico");
+const MAX_CONCURRENT_HTTP_CONNECTIONS: usize = 64;
+static ACTIVE_HTTP_CONNECTIONS: AtomicUsize = AtomicUsize::new(0);
+
+struct HttpConnectionGuard;
+
+impl HttpConnectionGuard {
+    fn try_acquire() -> Option<Self> {
+        let mut cur = ACTIVE_HTTP_CONNECTIONS.load(Ordering::Relaxed);
+        loop {
+            if cur >= MAX_CONCURRENT_HTTP_CONNECTIONS {
+                return None;
+            }
+            match ACTIVE_HTTP_CONNECTIONS.compare_exchange_weak(
+                cur,
+                cur + 1,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Some(Self),
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+}
+
+impl Drop for HttpConnectionGuard {
+    fn drop(&mut self) {
+        ACTIVE_HTTP_CONNECTIONS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WebPlaylistTrack {
@@ -182,54 +212,7 @@ pub fn get_computer_name() -> String {
 }
 
 pub fn extract_raw_cover(filepath: &str) -> Option<(Vec<u8>, &'static str)> {
-    use lofty::file::TaggedFileExt;
-    use std::fs;
-
-    let path = Path::new(filepath);
-    if !path.exists() {
-        return None;
-    }
-
-    if let Ok(tagged_file) = crate::tags::probe_lofty_lenient(path) {
-        let tag = tagged_file.primary_tag().or_else(|| tagged_file.first_tag());
-        if let Some(t) = tag {
-            if let Some(pic) = t.pictures().first() {
-                let mime = match pic.mime_type().map(|m| m.as_str()) {
-                    Some("image/png") => "image/png",
-                    Some("image/webp") => "image/webp",
-                    _ => "image/jpeg",
-                };
-                return Some((pic.data().to_vec(), mime));
-            }
-        }
-    } else if let Some(fb) = crate::tags::read_symphonia_fallback_tags(path) {
-        if let Some((data, mime)) = fb.cover_bytes {
-            return Some((data, mime));
-        }
-    }
-
-    if let Some(parent) = path.parent() {
-        for (name, mime) in &[
-            ("cover.jpg", "image/jpeg"),
-            ("folder.jpg", "image/jpeg"),
-            ("album.jpg", "image/jpeg"),
-            ("front.jpg", "image/jpeg"),
-            ("cover.png", "image/png"),
-            ("folder.png", "image/png"),
-            ("front.png", "image/png"),
-            ("album.png", "image/png"),
-            ("cover.webp", "image/webp"),
-        ] {
-            let candidate = parent.join(name);
-            if candidate.exists() {
-                if let Ok(bytes) = fs::read(&candidate) {
-                    return Some((bytes, mime));
-                }
-            }
-        }
-    }
-
-    None
+    crate::commands::tags::read_raw_cover_bytes(filepath).ok().flatten()
 }
 
 fn normalize_repeat_for_client(mode: &str) -> &'static str {
@@ -335,10 +318,18 @@ pub fn start_web_server(
                 match listener_v4.accept() {
                     Ok((mut stream, _)) => {
                         accepted_any = true;
+                        let Some(conn_guard) = HttpConnectionGuard::try_acquire() else {
+                            let _ = write_http_response(
+                                &mut stream,
+                                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                            );
+                            continue;
+                        };
                         let player_clone = player.clone();
                         let db_clone = db.clone();
                         let state_ref = state_clone.clone();
                         thread::spawn(move || {
+                            let _guard = conn_guard;
                             handle_http_client(&mut stream, &player_clone, &db_clone, &state_ref);
                         });
                     }
@@ -352,10 +343,18 @@ pub fn start_web_server(
                     match l6.accept() {
                         Ok((mut stream, _)) => {
                             accepted_any = true;
+                            let Some(conn_guard) = HttpConnectionGuard::try_acquire() else {
+                                let _ = write_http_response(
+                                    &mut stream,
+                                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                                );
+                                continue;
+                            };
                             let player_clone = player.clone();
                             let db_clone = db.clone();
                             let state_ref = state_clone.clone();
                             thread::spawn(move || {
+                                let _guard = conn_guard;
                                 handle_http_client(
                                     &mut stream,
                                     &player_clone,
@@ -490,6 +489,11 @@ struct ParsedHttpRequest {
     uri: String,
     body: Vec<u8>,
     keep_alive: bool,
+    host: Option<String>,
+    origin: Option<String>,
+    referer: Option<String>,
+    sec_fetch_site: Option<String>,
+    content_type: Option<String>,
 }
 
 fn read_next_http_request(
@@ -540,6 +544,11 @@ fn read_next_http_request(
     let mut expect_continue = false;
     let mut conn_close = false;
     let mut conn_keep_alive = false;
+    let mut host: Option<String> = None;
+    let mut origin: Option<String> = None;
+    let mut referer: Option<String> = None;
+    let mut sec_fetch_site: Option<String> = None;
+    let mut content_type: Option<String> = None;
 
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
@@ -564,6 +573,16 @@ fn read_next_http_request(
                 } else if low.contains("keep-alive") {
                     conn_keep_alive = true;
                 }
+            } else if key.eq_ignore_ascii_case("host") {
+                host = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("origin") {
+                origin = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("referer") {
+                referer = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("sec-fetch-site") {
+                sec_fetch_site = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("content-type") {
+                content_type = Some(val.to_string());
             }
         }
     }
@@ -630,6 +649,11 @@ fn read_next_http_request(
         uri,
         body: final_body,
         keep_alive,
+        host,
+        origin,
+        referer,
+        sec_fetch_site,
+        content_type,
     })
 }
 
@@ -707,6 +731,69 @@ fn send_not_found(stream: &mut TcpStream, keep_alive: bool) -> bool {
     write_http_response(stream, resp.as_bytes())
 }
 
+fn send_forbidden(stream: &mut TcpStream, keep_alive: bool) -> bool {
+    let resp = format!(
+        "HTTP/1.1 403 Forbidden\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 9\r\nConnection: {}\r\n\r\nForbidden",
+        conn_header(keep_alive)
+    );
+    write_http_response(stream, resp.as_bytes())
+}
+
+fn extract_url_authority(raw: &str) -> Option<&str> {
+    let after_scheme = raw.split_once("://")?.1;
+    let authority = after_scheme.split(['/', '?', '#']).next()?;
+    if authority.is_empty() {
+        None
+    } else {
+        Some(authority)
+    }
+}
+
+fn is_csrf_safe_post(req: &ParsedHttpRequest) -> bool {
+    if let Some(ref sfs) = req.sec_fetch_site {
+        if sfs.eq_ignore_ascii_case("cross-site") {
+            return false;
+        }
+    }
+
+    if let Some(ref origin) = req.origin {
+        if origin.eq_ignore_ascii_case("null") {
+            return false;
+        }
+        let Some(ref host) = req.host else {
+            return false;
+        };
+        let Some(origin_auth) = extract_url_authority(origin) else {
+            return false;
+        };
+        if !origin_auth.eq_ignore_ascii_case(host.trim()) {
+            return false;
+        }
+    } else if let Some(ref referer) = req.referer {
+        let Some(ref host) = req.host else {
+            return false;
+        };
+        let Some(ref_auth) = extract_url_authority(referer) else {
+            return false;
+        };
+        if !ref_auth.eq_ignore_ascii_case(host.trim()) {
+            return false;
+        }
+    }
+
+    if let Some(ref ct) = req.content_type {
+        let low = ct.trim().to_ascii_lowercase();
+        if low.starts_with("text/plain")
+            || low.starts_with("application/x-www-form-urlencoded")
+            || low.starts_with("multipart/form-data")
+        {
+            return false;
+        }
+    }
+
+    true
+}
+
 fn handle_http_client(
     stream: &mut TcpStream,
     player: &AudioPlayer,
@@ -717,9 +804,10 @@ fn handle_http_client(
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
 
-    // Security: restrict to local network / loopback
-    if let Ok(peer) = stream.peer_addr() {
-        if !is_private_or_local_ip(peer.ip()) {
+    // Security: restrict to local network / loopback (fail-closed if peer_addr fails)
+    match stream.peer_addr() {
+        Ok(peer) if is_private_or_local_ip(peer.ip()) => {}
+        _ => {
             let resp = "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 45\r\nConnection: close\r\n\r\nForbidden: Access restricted to local network";
             let _ = write_http_response(stream, resp.as_bytes());
             return;
@@ -748,15 +836,21 @@ fn handle_single_http_request(
     state: &WebServerState,
     req: ParsedHttpRequest,
 ) -> bool {
+    let is_post_allowed = is_csrf_safe_post(&req);
     let ParsedHttpRequest {
         method,
         uri,
         body: body_bytes,
         keep_alive,
+        ..
     } = req;
 
     if method != "GET" && method != "POST" {
         return send_method_not_allowed(stream, keep_alive);
+    }
+
+    if method == "POST" && !is_post_allowed {
+        return send_forbidden(stream, keep_alive);
     }
 
     let path_only = uri.split('?').next().unwrap_or(&uri);
@@ -1126,9 +1220,12 @@ fn handle_single_http_request(
                         if root.is_empty() {
                             false
                         } else {
-                            let r_norm = norm_path(&root);
-                            let f_norm = norm_path(&folder_path);
-                            f_norm == r_norm || f_norm.starts_with(&format!("{}\\", r_norm))
+                            match (std::fs::canonicalize(&root), std::fs::canonicalize(&folder_path)) {
+                                (Ok(canon_root), Ok(canon_folder)) => {
+                                    canon_folder == canon_root || canon_folder.starts_with(&canon_root)
+                                }
+                                _ => false,
+                            }
                         }
                     } else {
                         false
@@ -1586,6 +1683,15 @@ fn get_web_remote_html() -> &'static str {
             }
         }
 
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         async function updatePlaylist() {
             try {
                 const res = await fetch('/api/playlist', {method: 'POST'});
@@ -1596,7 +1702,7 @@ fn get_web_remote_html() -> &'static str {
                 lastPlaylistCount = tracks.length;
                 container.innerHTML = tracks.map((t, i) =>
                     '<div class="playlist-item' + (i === currentIndex ? ' active' : '') + '" data-index="' + i + '">' +
-                    '<div class="info"><div class="title">' + (t.title || '-') + '</div><div class="artist">' + (t.artist || '-') + '</div></div>' +
+                    '<div class="info"><div class="title">' + escapeHtml(t.title || '-') + '</div><div class="artist">' + escapeHtml(t.artist || '-') + '</div></div>' +
                     '<div class="duration">' + formatTime((t.duration || 0) * 1000) + '</div></div>'
                 ).join('');
             } catch (e) { console.error(e); }
@@ -1614,7 +1720,11 @@ fn get_web_remote_html() -> &'static str {
                 document.getElementById('artist').textContent = track.artist || '-';
                 document.getElementById('album').textContent = track.album || '-';
                 if (track.cover) {
-                    document.getElementById('cover').innerHTML = '<img src="data:image/jpeg;base64,' + track.cover + '">';
+                    const coverEl = document.getElementById('cover');
+                    coverEl.innerHTML = '';
+                    const img = document.createElement('img');
+                    img.src = 'data:image/jpeg;base64,' + String(track.cover);
+                    coverEl.appendChild(img);
                 } else {
                     document.getElementById('cover').innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" style="fill:#333"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
                 }
@@ -1670,9 +1780,9 @@ fn get_web_remote_html() -> &'static str {
             const container = document.getElementById('folderList');
             if (!container) return;
             container.innerHTML = folders.map(f =>
-                '<div class="folder-item" data-path="' + f.path.replace(/"/g, '&quot;') + '">' +
-                '<span class="path" title="' + f.path.replace(/"/g, '&quot;') + '">' + f.name + '</span>' +
-                '<span class="count">' + f.track_count + '</span>' +
+                '<div class="folder-item" data-path="' + escapeHtml(f.path) + '">' +
+                '<span class="path" title="' + escapeHtml(f.path) + '">' + escapeHtml(f.name) + '</span>' +
+                '<span class="count">' + escapeHtml(f.track_count) + '</span>' +
                 '</div>'
             ).join('');
             container.querySelectorAll('.folder-item').forEach(item => {

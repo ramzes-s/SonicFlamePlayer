@@ -77,7 +77,7 @@ pub fn lock_main_window_for_subwindow(app: &AppHandle, label: &str, title: &str)
     }
 
     let state = {
-        let mut guard = get_locking_windows().lock().unwrap();
+        let mut guard = get_locking_windows().lock().unwrap_or_else(|e| e.into_inner());
         if !guard.iter().any(|(l, _)| l == label) {
             guard.push((label.to_string(), title.to_string()));
         }
@@ -107,7 +107,7 @@ pub fn lock_main_window_for_subwindow(app: &AppHandle, label: &str, title: &str)
 
 pub fn unlock_main_window_for_subwindow(app: &AppHandle, label: &str) {
     let (was_removed, next_state) = {
-        let mut guard = get_locking_windows().lock().unwrap();
+        let mut guard = get_locking_windows().lock().unwrap_or_else(|e| e.into_inner());
         let prev_len = guard.len();
         guard.retain(|(l, _)| l != label);
         let removed = guard.len() != prev_len;
@@ -152,7 +152,7 @@ pub async fn open_subwindow_cmd(
     height: f64,
 ) -> Result<(), String> {
     {
-        let mut opening = get_opening_set().lock().unwrap();
+        let mut opening = get_opening_set().lock().unwrap_or_else(|e| e.into_inner());
         if opening.contains(&label) {
             // Already in progress of being created
             return Ok(());

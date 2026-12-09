@@ -95,10 +95,16 @@ pub fn init(hwnd_isize: isize, app: AppHandle, player: Arc<AudioPlayer>) {
     let smtc = match create_smtc_for_hwnd(hwnd_isize) {
         Ok(ctrl) => ctrl,
         Err(first_err) => {
-            let _ = unsafe {
+            let ro_init_hr = unsafe {
                 RoInitialize(windows::Win32::System::WinRT::RO_INIT_SINGLETHREADED)
             };
-            match create_smtc_for_hwnd(hwnd_isize) {
+            let res = create_smtc_for_hwnd(hwnd_isize);
+            if ro_init_hr.is_ok() {
+                unsafe {
+                    windows::Win32::System::WinRT::RoUninitialize();
+                }
+            }
+            match res {
                 Ok(ctrl) => ctrl,
                 Err(e) => {
                     log::warn!(

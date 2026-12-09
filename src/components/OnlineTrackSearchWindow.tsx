@@ -5,7 +5,7 @@ import {
   OnlineTrackSearchResult,
 } from "../utils/audioBridge";
 import { emit } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { closeCurrentSubwindow } from "../utils/windowHelpers";
 
 interface OnlineTrackSearchWindowProps {
   initialArtist?: string;
@@ -24,14 +24,7 @@ export const OnlineTrackSearchWindow: React.FC<OnlineTrackSearchWindowProps> = (
   const [results, setResults] = useState<OnlineTrackSearchResult[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
-  const handleClose = async () => {
-    try {
-      const win = getCurrentWindow();
-      await win.close();
-    } catch {
-      window.close();
-    }
-  };
+  const handleClose = () => closeCurrentSubwindow();
 
   const handleSearch = async (customQuery?: string) => {
     const q = customQuery !== undefined ? customQuery : query;
