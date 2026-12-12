@@ -2032,7 +2032,7 @@ html[data-theme="crimson-gloss"] {
   --sf-play-btn-fg: #09090b;
   --sf-controls-color: #ffffff;
   --sf-seek-color: #f50a3a;
-  --sf-loader-track: rgba(255, 255, 255, 0.14);
+  --sf-loader-track: rgba(255, 215, 224, 0.34);
   --sf-window-radius: 0px;
   --sf-window-border: 1px solid rgba(245, 10, 58, 0.24);
 }
@@ -2138,6 +2138,10 @@ html[data-theme="crimson-gloss"] .track-title {
   font-size: 23px;
   color: #ffffff;
   text-shadow: 0 4px 24px rgba(245, 10, 58, 0.5);
+}
+
+html[data-theme="crimson-gloss"] .now-playing-panel .track-artist {
+  color: #ff85a1;
 }
 
 /* Controls overlaid in Top-Right Hero area below Track info:

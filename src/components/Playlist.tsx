@@ -118,10 +118,37 @@ export const Playlist: React.FC<PlaylistProps> = ({
     );
     if (activeIndex >= 0) {
       scrolledForTrackRef.current = currentTrackId;
-      virtualizer.scrollToIndex(activeIndex, {
-        align: signalChanged ? "center" : "auto",
-        behavior: "smooth",
-      });
+      const scrollEl = parentRef.current;
+      if (scrollEl && scrollEl.clientHeight > 0) {
+        const viewH = scrollEl.clientHeight;
+        const visibleRows = Math.max(1, Math.floor(viewH / rowHeight));
+        const maxScroll = Math.max(0, tracks.length * rowHeight - viewH);
+        if (signalChanged) {
+          const targetRow = Math.max(0, activeIndex - Math.floor((visibleRows - 1) / 2));
+          scrollEl.scrollTo({
+            top: Math.min(maxScroll, targetRow * rowHeight),
+            behavior: "smooth",
+          });
+        } else {
+          const itemTop = activeIndex * rowHeight;
+          const itemBottom = itemTop + rowHeight;
+          const curTop = scrollEl.scrollTop;
+          if (itemTop < curTop) {
+            scrollEl.scrollTo({ top: itemTop, behavior: "smooth" });
+          } else if (itemBottom > curTop + viewH) {
+            const targetRow = Math.max(0, activeIndex - visibleRows + 1);
+            scrollEl.scrollTo({
+              top: Math.min(maxScroll, targetRow * rowHeight),
+              behavior: "smooth",
+            });
+          }
+        }
+      } else {
+        virtualizer.scrollToIndex(activeIndex, {
+          align: signalChanged ? "center" : "auto",
+          behavior: "smooth",
+        });
+      }
     }
   }, [currentTrackId, scrollToActiveSignal, tracks.length]);
 
