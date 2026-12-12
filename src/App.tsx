@@ -32,7 +32,7 @@ import { EmbeddedPluginSlot } from "./components/EmbeddedPluginSlot";
 import { Track, SidebarTab } from "./types";
 import { listen, emit } from "@tauri-apps/api/event";
 import { AccentSoftenMode, normalizeSoftenMode, softenAccentColor } from "./utils/colorExtractor";
-import { applyThemeToDocument } from "./themes/registry";
+import { applyThemeToDocument, normalizeThemeId, ThemeId } from "./themes/registry";
 import { applyAccentColorCssVars } from "./utils/windowHelpers";
 import { safeListen } from "./utils/audioBridge";
 import { SettingsIcon } from "./assets/icons";
@@ -152,6 +152,9 @@ export const App: React.FC = () => {
   const [languageFilter, setLanguageFilter] = useState<string>("off");
   const [miniWidgetOnMinimize, setMiniWidgetOnMinimize] = useState<boolean>(false);
   const [hasUpdateBadge, setHasUpdateBadge] = useState<boolean>(false);
+  const [currentThemeId, setCurrentThemeId] = useState<ThemeId>(() =>
+    normalizeThemeId(typeof document !== "undefined" ? document.documentElement.getAttribute("data-theme") : null)
+  );
   const pendingUpdateVersionRef = useRef<string | null>(null);
 
   // Main window lock state while a music downloader plugin window is active
@@ -395,6 +398,7 @@ export const App: React.FC = () => {
       try {
         const all = await invokeGetAllSettings();
         applyThemeToDocument(all.ui_theme);
+        setCurrentThemeId(normalizeThemeId(all.ui_theme));
         if (all.accent_color) {
           setAccentColor(all.accent_color);
         }
@@ -539,8 +543,17 @@ export const App: React.FC = () => {
   // Helper function to apply accent color (with optional softening) to CSS variables and notify subwindows
   const applyAccentColor = useCallback((rawHex: string, modeOverride?: AccentSoftenMode) => {
     if (!rawHex) return;
-    const effectiveMode = modeOverride !== undefined ? modeOverride : softenAccentMode;
-    const effectiveHex = softenAccentColor(rawHex, effectiveMode);
+    const activeTheme = normalizeThemeId(document.documentElement.getAttribute("data-theme"));
+    let targetHex = rawHex;
+    let effectiveMode = modeOverride !== undefined ? modeOverride : softenAccentMode;
+    if (activeTheme === "monochrome-noir") {
+      targetHex = "#ffffff";
+      effectiveMode = "off";
+    } else if (activeTheme === "crimson-gloss") {
+      targetHex = "#f50a3a";
+      effectiveMode = "off";
+    }
+    const effectiveHex = softenAccentColor(targetHex, effectiveMode);
     setDisplayedAccentColor(effectiveHex);
     applyAccentColorCssVars(effectiveHex);
     emit("accent-color-changed", { accentColor: effectiveHex }).catch(() => {});
@@ -554,11 +567,33 @@ export const App: React.FC = () => {
     }
   }, [dynamicColorEnabled, accentColor, applyAccentColor]);
 
-  // Re-apply active accent whenever static color, dynamic mode, or softening mode changes
+  // Keep currentThemeId strictly synced with DOM data-theme and theme-changed events
+  useEffect(() => {
+    const syncThemeFromDom = () => {
+      setCurrentThemeId(normalizeThemeId(document.documentElement.getAttribute("data-theme")));
+    };
+    const observer = new MutationObserver(syncThemeFromDom);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    const unlistenThemeChanged = safeListen<{ themeId?: string }>("theme-changed", (e) => {
+      if (e.payload?.themeId) {
+        applyThemeToDocument(e.payload.themeId);
+        setCurrentThemeId(normalizeThemeId(e.payload.themeId));
+      }
+    });
+    return () => {
+      observer.disconnect();
+      unlistenThemeChanged();
+    };
+  }, []);
+
+  // Re-apply active accent whenever static color, dynamic mode, softening mode, or theme changes
   useEffect(() => {
     const baseColor = dynamicColorEnabled ? (extractedAccentRef.current || accentColor) : accentColor;
     applyAccentColor(baseColor);
-  }, [dynamicColorEnabled, accentColor, softenAccentMode, applyAccentColor]);
+  }, [dynamicColorEnabled, accentColor, softenAccentMode, currentThemeId, applyAccentColor]);
 
   // Restore saved session on startup (runs once on mount)
   useEffect(() => {
@@ -1696,6 +1731,7 @@ export const App: React.FC = () => {
           (e) => {
             if (e.payload.key === "ui_theme") {
               applyThemeToDocument(e.payload.value);
+              setCurrentThemeId(normalizeThemeId(e.payload.value));
             } else if (e.payload.key === "accent_color") {
               setAccentColor(e.payload.value);
             } else if (e.payload.key === "dynamic_accent_color" || e.payload.key === "dynamic_color") {
@@ -2197,6 +2233,17 @@ export const App: React.FC = () => {
     }).catch(() => {});
   }, [currentTrack?.artist, currentTrack?.title, isPlaying, displayedAccentColor]);
 
+  const activeVisPlugin = pluginsList.find(
+    (p) => p.is_enabled && p.has_ui && p.mount_slot === "transport-visualization"
+  );
+  const visSlotNode = activeVisPlugin ? (
+    <EmbeddedPluginSlot
+      key={`${activeVisPlugin.name}:${activeVisPlugin.version}`}
+      pluginName={activeVisPlugin.name}
+      mountSlot="transport-visualization"
+    />
+  ) : undefined;
+
   return (
     <div
       className={`player-window ${mainLockState.locked ? "is-locked" : ""}`}
@@ -2239,6 +2286,8 @@ export const App: React.FC = () => {
           onOpenFlacDownloader={handleOpenFlacDownloader}
           onOpenEqualizer={handleOpenEqualizer}
           isEqEnabled={isEqEnabled}
+          onOpenSettings={handleOpenSettings}
+          hasUpdateBadge={hasUpdateBadge}
         />
         <NowPlaying
           track={currentTrack}
@@ -2249,6 +2298,7 @@ export const App: React.FC = () => {
           onCoverClick={() => setScrollToActiveSignal((n) => n + 1)}
           isFavorite={currentTrack?.isFavorite || false}
           onToggleFavorite={() => handleToggleFavorite()}
+          visualizationSlot={currentThemeId === "monochrome-noir" ? visSlotNode : undefined}
         />
         <Playlist
           tracks={tracks}
@@ -2288,18 +2338,7 @@ export const App: React.FC = () => {
         onOpenSettings={handleOpenSettings}
         onFindSimilar={handleFindSimilar}
         hasUpdateBadge={hasUpdateBadge}
-        visualizationSlot={(() => {
-          const visPlugin = pluginsList.find(
-            (p) => p.is_enabled && p.has_ui && p.mount_slot === "transport-visualization"
-          );
-          return visPlugin ? (
-            <EmbeddedPluginSlot
-              key={`${visPlugin.name}:${visPlugin.version}`}
-              pluginName={visPlugin.name}
-              mountSlot="transport-visualization"
-            />
-          ) : undefined;
-        })()}
+        visualizationSlot={currentThemeId === "monochrome-noir" ? undefined : visSlotNode}
       />
 
       <button

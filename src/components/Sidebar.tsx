@@ -7,6 +7,7 @@ import {
   ClockIcon,
   BarsIcon,
   EqualizerIcon,
+  SettingsIcon,
   YandexMusicIcon,
   FlacDownloaderIcon,
 } from "../assets/icons";
@@ -24,6 +25,8 @@ interface SidebarProps {
   onOpenFlacDownloader?: () => void;
   onOpenEqualizer?: () => void;
   isEqEnabled?: boolean;
+  onOpenSettings?: () => void;
+  hasUpdateBadge?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -36,6 +39,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenFlacDownloader,
   onOpenEqualizer,
   isEqEnabled = false,
+  onOpenSettings,
+  hasUpdateBadge = false,
 }) => {
   const customSidebarPlugins = pluginsList.filter(
     (p) =>
@@ -156,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="sidebar-spacer" />
 
-      {/* Footer Equalizer Button */}
+      {/* Footer Equalizer & Optional Settings Button */}
       <div className="sidebar-group footer">
         <button
           className={`sidebar-btn ${isEqEnabled ? "eq-active" : ""}`}
@@ -165,6 +170,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <EqualizerIcon size={20} />
         </button>
+        {onOpenSettings && (
+          <button
+            className="sidebar-btn sidebar-settings-btn"
+            onClick={onOpenSettings}
+            aria-label={hasUpdateBadge ? "Настройки (доступно обновление)" : "Настройки"}
+            title={hasUpdateBadge ? "Настройки • Доступно обновление" : "Настройки"}
+          >
+            <SettingsIcon size={20} />
+            {hasUpdateBadge && <span className="settings-update-dot" aria-hidden="true" />}
+          </button>
+        )}
       </div>
     </aside>
   );

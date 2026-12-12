@@ -128,16 +128,6 @@
   opacity: 1;
 }
 
-.cover-sparkle {
-  position: absolute;
-  bottom: 14px;
-  right: 14px;
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.25);
-  pointer-events: none;
-  z-index: 6;
-}
-
 .track-details {
   position: relative;
   z-index: 2;

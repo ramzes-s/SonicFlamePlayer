@@ -12,6 +12,7 @@ interface NowPlayingProps {
   onCoverClick?: () => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  visualizationSlot?: React.ReactNode;
 }
 
 const SAFETY_FALLBACK_DELAY_MS = 3500;
@@ -24,6 +25,7 @@ export const NowPlaying: React.FC<NowPlayingProps> = ({
   onCoverClick,
   isFavorite = false,
   onToggleFavorite,
+  visualizationSlot,
 }) => {
   const [displayedCover, setDisplayedCover] = useState<string>(track?.coverUrl || defaultCover);
   const [incomingCover, setIncomingCover] = useState<string | null>(null);
@@ -209,6 +211,13 @@ export const NowPlaying: React.FC<NowPlayingProps> = ({
         />
       )}
 
+      {/* Optional top visualization slot (used by Monochrome Noir theme) */}
+      {visualizationSlot && (
+        <div className="mono-vis-slot">
+          {visualizationSlot}
+        </div>
+      )}
+
       {/* Album Artwork */}
       <div className="cover-wrapper">
         {/* Main Cover Image */}
@@ -240,11 +249,6 @@ export const NowPlaying: React.FC<NowPlayingProps> = ({
               <MoodStarIcon size={24} color="#f59e0b" />
             </div>
           )}
-
-          {/* Subtle Ambient Sparkle in bottom-right */}
-          <div className="cover-sparkle" aria-hidden="true">
-            ✦
-          </div>
         </div>
       </div>
 

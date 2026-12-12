@@ -1,4 +1,12 @@
-export type ThemeId = "oled-black" | "nord-glass" | "daylight-studio" | "sapphire-glass" | "forest-ash" | "milk-blush";
+export type ThemeId =
+  | "oled-black"
+  | "nord-glass"
+  | "daylight-studio"
+  | "sapphire-glass"
+  | "forest-ash"
+  | "milk-blush"
+  | "monochrome-noir"
+  | "crimson-gloss";
 
 export interface ThemeDefinition {
   id: ThemeId;
@@ -67,6 +75,24 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
     defaultAccent: "#e06c8e",
     previewColors: ["#fdf7f9", "#f8d8e2", "#e06c8e"],
   },
+  {
+    id: "monochrome-noir",
+    name: "Monochrome Noir",
+    description: "Принудительный чёрно-белый глянец: плейлист слева, визуализация над обложкой, док снизу",
+    scheme: "dark",
+    windowBgRgb: [10, 10, 12],
+    defaultAccent: "#ffffff",
+    previewColors: ["#09090a", "#1c1c1f", "#ffffff"],
+  },
+  {
+    id: "crimson-gloss",
+    name: "Crimson Gloss",
+    description: "Тёмный глянцевый градиент #f50a3a без рамок: Hero-сцена сверху и широкий плейлист снизу",
+    scheme: "dark",
+    windowBgRgb: [16, 4, 8],
+    defaultAccent: "#f50a3a",
+    previewColors: ["#080204", "#24060f", "#f50a3a"],
+  },
 ];
 
 export function normalizeThemeId(raw?: string | null): ThemeId {
@@ -76,6 +102,8 @@ export function normalizeThemeId(raw?: string | null): ThemeId {
     raw === "sapphire-glass" ||
     raw === "forest-ash" ||
     raw === "milk-blush" ||
+    raw === "monochrome-noir" ||
+    raw === "crimson-gloss" ||
     raw === "oled-black"
   ) {
     return raw;

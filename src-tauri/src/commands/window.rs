@@ -321,7 +321,7 @@ pub fn apply_dwm_window_theme(_win: &tauri::WebviewWindow, _theme_id: &str) {
                 ) -> i32;
             }
             let corner_pref: u32 = match _theme_id {
-                "nord-glass" | "daylight-studio" | "sapphire-glass" => DWMWCP_ROUND,
+                "nord-glass" | "daylight-studio" | "sapphire-glass" | "milk-blush" | "monochrome-noir" | "crimson-gloss" => DWMWCP_ROUND,
                 _ => DWMWCP_DONOTROUND,
             };
             unsafe {

@@ -1254,7 +1254,7 @@ html[data-theme="milk-blush"] {
   --sf-pill-lossless-border: rgba(var(--accent-color-rgb, 224, 108, 142), 0.45);
   --sf-pill-lossless-text: #9f2d52;
 
-  --sf-window-radius: 14px;
+  --sf-window-radius: 0px;
   --sf-radius-none: 0px;
   --sf-radius-xs: 8px;
   --sf-radius-sm: 12px;
@@ -1595,4 +1595,727 @@ html[data-theme="milk-blush"] .titlebar-sort-item,
 html[data-theme="milk-blush"] .custom-select-option,
 html[data-theme="milk-blush"] .tag-genre-dropdown-item {
   border-radius: 0 !important;
+}
+
+/* ============================================================================
+   7. MONOCHROME NOIR — Forced B&W Glossy Layout (Playlist Left, Podium Right, Dock Bottom)
+   ============================================================================ */
+html[data-theme="monochrome-noir"] {
+  color-scheme: dark;
+  --accent-color: #ffffff;
+  --accent-color-rgb: 255, 255, 255;
+  --accent-glow: rgba(255, 255, 255, 0.3);
+  --accent-subtle: rgba(255, 255, 255, 0.12);
+  --sf-text-on-accent: #09090b;
+
+  --sf-bg-base: #09090a;
+  --sf-bg-panel: transparent;
+  --sf-bg-card: transparent;
+  --sf-bg-elevated: rgba(255, 255, 255, 0.08);
+  --sf-bg-hover: rgba(255, 255, 255, 0.08);
+  --sf-bg-active: rgba(255, 255, 255, 0.16);
+  --sf-bg-input: rgba(255, 255, 255, 0.07);
+  --sf-bg-button: rgba(255, 255, 255, 0.1);
+  --sf-bg-button-hover: rgba(255, 255, 255, 0.18);
+
+  --sf-text-primary: #ffffff;
+  --sf-text-secondary: #d4d4d8;
+  --sf-text-muted: rgba(255, 255, 255, 0.62);
+  --sf-text-subtle: rgba(255, 255, 255, 0.44);
+
+  --sf-border-subtle: transparent;
+  --sf-border-default: rgba(255, 255, 255, 0.14);
+  --sf-border-strong: rgba(255, 255, 255, 0.28);
+  --sf-sidebar-border: transparent;
+
+  --sf-radius-xs: 8px;
+  --sf-radius-sm: 10px;
+  --sf-radius-md: 14px;
+  --sf-radius-lg: 18px;
+  --sf-radius-pill: 999px;
+
+  --sf-card-bg: transparent;
+  --sf-card-border: none;
+  --sf-card-shadow: none;
+  --sf-backdrop-blur: blur(20px);
+
+  --sf-modal-bg: rgba(16, 16, 18, 0.94);
+  --sf-modal-border: 1px solid rgba(255, 255, 255, 0.16);
+  --sf-dropdown-bg: rgba(20, 20, 22, 0.96);
+  --sf-tooltip-bg: rgba(24, 24, 27, 0.96);
+
+  --sf-cover-shadow: 0 22px 44px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 255, 255, 0.14);
+  --sf-ambient-opacity: 0.45;
+  --sf-play-btn-bg: #ffffff;
+  --sf-play-btn-fg: #09090b;
+  --sf-controls-color: #ffffff;
+  --sf-seek-color: #ffffff;
+  --sf-loader-track: rgba(255, 255, 255, 0.18);
+  --sf-window-radius: 0px;
+  --sf-window-border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+html[data-theme="monochrome-noir"] .player-window,
+html[data-theme="monochrome-noir"] .subwindow-theme-host,
+html[data-theme="monochrome-noir"] .standalone-window {
+  filter: grayscale(100%) contrast(1.04);
+  background:
+    radial-gradient(circle at 76% 36%, rgba(255, 255, 255, 0.15) 0%, transparent 44%),
+    radial-gradient(circle at 22% 80%, rgba(255, 255, 255, 0.06) 0%, transparent 46%),
+    linear-gradient(155deg, #161618 0%, #09090a 55%, #121214 100%) !important;
+  position: relative;
+}
+
+html[data-theme="monochrome-noir"] .player-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, transparent 58%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+html[data-theme="monochrome-noir"] .player-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  grid-template-rows: 38px minmax(0, 1fr) auto 52px;
+  row-gap: 4px;
+  column-gap: 20px;
+  padding: 0 18px 12px 18px;
+}
+
+html[data-theme="monochrome-noir"] .titlebar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin: 0 -18px;
+  padding: 0 8px 0 10px;
+  background: transparent;
+  border: none;
+  position: relative;
+  z-index: 200;
+}
+
+html[data-theme="monochrome-noir"] .player-body {
+  display: contents;
+}
+
+/* Left Dense Playlist: 576px = 12 * 48px exact rows without clipping */
+html[data-theme="monochrome-noir"] .playlist-container {
+  grid-column: 1;
+  grid-row: 2 / 4;
+  height: 576px;
+  align-self: start;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="monochrome-noir"] .playlist-row {
+  border-bottom: none;
+  border-radius: 12px;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+html[data-theme="monochrome-noir"] .playlist-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="monochrome-noir"] .playlist-row.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 226, 230, 0.88) 100%);
+  box-shadow: 0 6px 20px rgba(255, 255, 255, 0.14), inset 0 1px 0 #ffffff;
+}
+
+html[data-theme="monochrome-noir"] .playlist-row.active .track-row-title,
+html[data-theme="monochrome-noir"] .playlist-row.active .track-row-artist,
+html[data-theme="monochrome-noir"] .playlist-row.active .track-duration,
+html[data-theme="monochrome-noir"] .playlist-row.active .heart-btn,
+html[data-theme="monochrome-noir"] .playlist-row.active .badge-crown svg {
+  color: #09090b !important;
+  fill: #09090b !important;
+}
+
+html[data-theme="monochrome-noir"] .playlist-row.active .genre-pill,
+html[data-theme="monochrome-noir"] .playlist-row.active .bitrate-pill {
+  background: rgba(0, 0, 0, 0.12) !important;
+  color: #09090b !important;
+  border-color: rgba(0, 0, 0, 0.2) !important;
+}
+
+html[data-theme="monochrome-noir"] .window-cover-ambient,
+html[data-theme="monochrome-noir"] .now-playing-panel .ambient-glow {
+  display: none !important;
+}
+
+/* Subwindows & Modals match the exact Monochrome Noir glossy slate-grey gradient */
+html[data-theme="monochrome-noir"] .standalone-window .settings-modal-window,
+html[data-theme="monochrome-noir"] .standalone-window .playlists-modal-window,
+html[data-theme="monochrome-noir"] .standalone-window .plugin-host-window,
+html[data-theme="monochrome-noir"] .standalone-window .eq-modal,
+html[data-theme="monochrome-noir"] .standalone-window .tag-modal,
+html[data-theme="monochrome-noir"] .standalone-window .folder-nav-dialog,
+html[data-theme="monochrome-noir"] .library-window-container {
+  background: transparent !important;
+}
+
+html[data-theme="monochrome-noir"] .settings-content,
+html[data-theme="monochrome-noir"] .settings-sidebar,
+html[data-theme="monochrome-noir"] .eq-modal-content,
+html[data-theme="monochrome-noir"] .eq-sliders-area,
+html[data-theme="monochrome-noir"] .tag-modal-body,
+html[data-theme="monochrome-noir"] .tag-modal-footer,
+html[data-theme="monochrome-noir"] .tag-cover-col,
+html[data-theme="monochrome-noir"] .tag-inputs-col,
+html[data-theme="monochrome-noir"] .playlists-modal-body,
+html[data-theme="monochrome-noir"] .playlists-modal-content,
+html[data-theme="monochrome-noir"] .playlists-sidebar,
+html[data-theme="monochrome-noir"] .folder-nav-body,
+html[data-theme="monochrome-noir"] .folder-nav-sidebar,
+html[data-theme="monochrome-noir"] .folder-nav-content,
+html[data-theme="monochrome-noir"] .folder-nav-bottom-bar,
+html[data-theme="monochrome-noir"] .folder-nav-footer,
+html[data-theme="monochrome-noir"] .library-filter-bar,
+html[data-theme="monochrome-noir"] .library-table th,
+html[data-theme="monochrome-noir"] .library-table tbody tr {
+  background: transparent !important;
+}
+
+/* Right Podium: Visualization above lowered 260x260 Cover + Track info */
+html[data-theme="monochrome-noir"] .now-playing-panel {
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 0;
+  padding: 6px 12px 4px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  background: transparent;
+  border: none;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="monochrome-noir"] .now-playing-panel .ambient-glow {
+  display: none;
+}
+
+html[data-theme="monochrome-noir"] .mono-vis-slot {
+  width: 100%;
+  height: 44px;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+html[data-theme="monochrome-noir"] .cover-wrapper {
+  width: 260px;
+  height: 260px;
+  margin: 20px 0;
+  flex-shrink: 0;
+}
+
+html[data-theme="monochrome-noir"] .cover-frame {
+  border-radius: 24px;
+  box-shadow: var(--sf-cover-shadow);
+}
+
+html[data-theme="monochrome-noir"] .cover-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 38%, transparent 55%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+html[data-theme="monochrome-noir"] .track-details {
+  margin-top: 4px;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+
+html[data-theme="monochrome-noir"] .track-title {
+  font-size: 18px;
+  color: #ffffff;
+}
+
+/* Controls below NowPlaying in Right Column */
+html[data-theme="monochrome-noir"] .controls-bar {
+  grid-column: 2;
+  grid-row: 3;
+  padding: 4px 8px 6px 8px;
+  background: transparent;
+  border: none;
+  gap: 6px;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .ctrl-btn.settings {
+  display: none;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .transport-row {
+  justify-content: space-between;
+  padding: 0 26px;
+  height: 52px;
+  gap: 18px;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .transport-gap-60,
+html[data-theme="monochrome-noir"] .controls-bar .transport-gap-48,
+html[data-theme="monochrome-noir"] .controls-bar .transport-gap-10,
+html[data-theme="monochrome-noir"] .controls-bar .transport-stretch,
+html[data-theme="monochrome-noir"] .controls-bar .transport-gap-heart {
+  display: none;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .large-heart-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 14px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 120;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .volume-group {
+  position: fixed;
+  right: 90px;
+  bottom: 14px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  z-index: 120;
+  gap: 8px;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .volume-slider {
+  width: 84px;
+}
+
+/* Bottom Horizontal Navigation Dock (aligned under left column, clear of corner controls) */
+html[data-theme="monochrome-noir"] .sidebar {
+  grid-column: 1;
+  grid-row: 4;
+  justify-self: center;
+  align-self: center;
+  margin-left: 48px;
+  flex-direction: row;
+  align-items: center;
+  width: auto;
+  height: 46px;
+  padding: 0 12px;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="monochrome-noir"] .sidebar-group {
+  flex-direction: row;
+  align-items: center;
+  width: auto;
+  gap: 6px;
+}
+
+html[data-theme="monochrome-noir"] .sidebar-divider,
+html[data-theme="monochrome-noir"] .sidebar-spacer {
+  display: none;
+}
+
+html[data-theme="monochrome-noir"] .sidebar-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+html[data-theme="monochrome-noir"] .sidebar-btn.active {
+  background: linear-gradient(180deg, #ffffff 0%, #d4d4d8 100%);
+  color: #09090b;
+  box-shadow: 0 4px 14px rgba(255, 255, 255, 0.28);
+}
+
+html[data-theme="monochrome-noir"] .sidebar-btn.active::before {
+  display: none;
+}
+
+/* Settings Button in Bottom-Left Corner */
+html[data-theme="monochrome-noir"] .forest-corner-settings-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: fixed;
+  left: 18px;
+  right: auto;
+  bottom: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  z-index: 120;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html[data-theme="monochrome-noir"] .forest-corner-settings-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+/* ============================================================================
+   8. CRIMSON GLOSS (#f50a3a) — Seamless Dark Red Glossy Gradient Layout
+   ============================================================================ */
+html[data-theme="crimson-gloss"] {
+  color-scheme: dark;
+  --accent-color: #f50a3a;
+  --accent-color-rgb: 245, 10, 58;
+  --accent-glow: rgba(245, 10, 58, 0.45);
+  --accent-subtle: rgba(245, 10, 58, 0.16);
+  --sf-text-on-accent: #ffffff;
+
+  --sf-bg-base: #140409;
+  --sf-bg-panel: transparent;
+  --sf-bg-card: transparent;
+  --sf-bg-elevated: rgba(245, 10, 58, 0.12);
+  --sf-bg-hover: rgba(245, 10, 58, 0.12);
+  --sf-bg-active: rgba(245, 10, 58, 0.26);
+  --sf-bg-input: rgba(255, 255, 255, 0.06);
+  --sf-bg-button: rgba(245, 10, 58, 0.16);
+  --sf-bg-button-hover: rgba(245, 10, 58, 0.28);
+
+  --sf-text-primary: #fff1f2;
+  --sf-text-secondary: #fecdd3;
+  --sf-text-muted: rgba(255, 215, 224, 0.65);
+  --sf-text-subtle: rgba(253, 164, 175, 0.5);
+
+  --sf-border-subtle: transparent;
+  --sf-border-default: rgba(245, 10, 58, 0.22);
+  --sf-border-strong: rgba(245, 10, 58, 0.42);
+  --sf-sidebar-border: transparent;
+
+  --sf-radius-xs: 8px;
+  --sf-radius-sm: 12px;
+  --sf-radius-md: 16px;
+  --sf-radius-lg: 22px;
+  --sf-radius-pill: 999px;
+
+  --sf-card-bg: transparent;
+  --sf-card-border: none;
+  --sf-card-shadow: none;
+  --sf-backdrop-blur: blur(20px);
+
+  --sf-modal-bg: rgba(18, 4, 9, 0.94);
+  --sf-modal-border: 1px solid rgba(245, 10, 58, 0.28);
+  --sf-dropdown-bg: rgba(22, 5, 11, 0.96);
+  --sf-tooltip-bg: rgba(26, 6, 13, 0.96);
+
+  --sf-cover-shadow: none;
+  --sf-cover-vignette: inset 0 0 54px 18px rgba(48, 4, 15, 0.88), inset 0 0 22px 8px rgba(22, 2, 7, 0.96);
+  --sf-ambient-opacity: 0.55;
+  --sf-play-btn-bg: #ffffff;
+  --sf-play-btn-fg: #09090b;
+  --sf-controls-color: #ffffff;
+  --sf-seek-color: #f50a3a;
+  --sf-loader-track: rgba(255, 255, 255, 0.14);
+  --sf-window-radius: 0px;
+  --sf-window-border: 1px solid rgba(245, 10, 58, 0.24);
+}
+
+html[data-theme="crimson-gloss"] .player-window,
+html[data-theme="crimson-gloss"] .subwindow-theme-host,
+html[data-theme="crimson-gloss"] .standalone-window {
+  background:
+    radial-gradient(ellipse at 18% 18%, rgba(245, 10, 58, 0.34) 0%, transparent 46%),
+    radial-gradient(ellipse at 82% 84%, rgba(160, 6, 38, 0.24) 0%, transparent 52%),
+    linear-gradient(150deg, #17040a 0%, #080204 58%, #1d050c 100%) !important;
+  position: relative;
+}
+
+html[data-theme="crimson-gloss"] .player-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(122deg, rgba(255, 255, 255, 0.07) 0%, rgba(245, 10, 58, 0.025) 38%, transparent 62%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+html[data-theme="crimson-gloss"] .player-window {
+  display: grid;
+  grid-template-columns: 56px 204px minmax(0, 1fr);
+  grid-template-rows: 38px 240px 384px;
+  row-gap: 8px;
+  column-gap: 16px;
+  padding: 0 18px 12px 14px;
+}
+
+html[data-theme="crimson-gloss"] .titlebar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin: 0 -18px 0 -14px;
+  padding: 0 8px 0 10px;
+  background: transparent;
+  border: none;
+  position: relative;
+  z-index: 200;
+}
+
+html[data-theme="crimson-gloss"] .player-body {
+  display: contents;
+}
+
+html[data-theme="crimson-gloss"] .window-cover-ambient,
+html[data-theme="crimson-gloss"] .now-playing-panel .ambient-glow {
+  display: none !important;
+}
+
+/* Top Hero Showcase (Right of full-height Sidebar: Cover on left, Track info on top-right) */
+html[data-theme="crimson-gloss"] .now-playing-panel {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 0;
+  padding: 8px 10px 0 4px;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 24px;
+  background: transparent;
+  border: none;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="crimson-gloss"] .cover-wrapper {
+  width: 204px;
+  height: 204px;
+  flex-shrink: 0;
+}
+
+html[data-theme="crimson-gloss"] .cover-frame {
+  border-radius: 26px;
+  box-shadow: none !important;
+}
+
+html[data-theme="crimson-gloss"] .cover-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: var(--sf-cover-vignette);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.04) 38%, transparent 55%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+html[data-theme="crimson-gloss"] .track-details {
+  margin-top: 4px;
+  align-items: flex-start;
+  text-align: left;
+  gap: 3px;
+  min-width: 0;
+}
+
+html[data-theme="crimson-gloss"] .track-title {
+  font-size: 23px;
+  color: #ffffff;
+  text-shadow: 0 4px 24px rgba(245, 10, 58, 0.5);
+}
+
+/* Controls overlaid in Top-Right Hero area below Track info:
+   Seek bar on top, Transport buttons + Visualization on one line below */
+html[data-theme="crimson-gloss"] .controls-bar {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: end;
+  padding: 0 10px 12px 0;
+  background: transparent;
+  border: none;
+  gap: 10px;
+  position: relative;
+  z-index: 3;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .ctrl-btn.settings {
+  display: none;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .transport-row {
+  height: 50px;
+  gap: 6px;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .transport-gap-60,
+html[data-theme="crimson-gloss"] .controls-bar .transport-gap-48 {
+  width: 8px;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .transport-stretch.controls-visualization-slot {
+  flex: 1 1 auto;
+  min-width: 140px;
+  height: 40px;
+  margin-left: 14px;
+  margin-right: 10px;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .ctrl-btn {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .ctrl-btn:hover {
+  color: #ffffff;
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.35));
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .ctrl-btn.repeat.active {
+  color: #f50a3a !important;
+  filter: drop-shadow(0 0 10px rgba(245, 10, 58, 0.65));
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .transport-gap-heart {
+  display: none;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .large-heart-btn {
+  position: fixed;
+  top: 50px;
+  right: 24px;
+  z-index: 30;
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .large-heart-btn.active svg {
+  color: #f50a3a !important;
+  fill: #f50a3a !important;
+  filter: drop-shadow(0 0 10px rgba(245, 10, 58, 0.65));
+}
+
+html[data-theme="crimson-gloss"] .controls-bar .play-pause-btn {
+  background: transparent !important;
+  border-radius: 50% !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 0 14px rgba(245, 10, 58, 0.45));
+}
+
+/* Full-Height Left Sidebar from TitleBar to Bottom (with Settings below Equalizer) */
+html[data-theme="crimson-gloss"] .sidebar {
+  grid-column: 1;
+  grid-row: 2 / 4;
+  width: 54px;
+  height: 100%;
+  padding: 8px 0 4px 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="crimson-gloss"] .sidebar-divider {
+  display: none;
+}
+
+html[data-theme="crimson-gloss"] .sidebar-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+html[data-theme="crimson-gloss"] .sidebar-btn.active {
+  background: linear-gradient(180deg, #ff335c 0%, #c9042c 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 0 16px rgba(245, 10, 58, 0.65);
+}
+
+html[data-theme="crimson-gloss"] .sidebar-btn.active::before {
+  display: none;
+}
+
+html[data-theme="crimson-gloss"] .sidebar-settings-btn {
+  display: flex;
+}
+
+/* Bottom Wide Playlist: 384px = 8 * 48px exact rows without clipping */
+html[data-theme="crimson-gloss"] .playlist-container {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  height: 384px;
+  min-height: 384px;
+  max-height: 384px;
+  align-self: start;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="crimson-gloss"] .playlist-row {
+  border-bottom: none;
+  border-radius: 12px;
+}
+
+html[data-theme="crimson-gloss"] .playlist-row:hover {
+  background: rgba(245, 10, 58, 0.12);
+}
+
+html[data-theme="crimson-gloss"] .playlist-row.active {
+  background: linear-gradient(90deg, rgba(245, 10, 58, 0.3) 0%, rgba(245, 10, 58, 0.08) 70%, transparent 100%);
+}
+
+/* Keep FLAC crown non-red in Crimson Gloss */
+html[data-theme="crimson-gloss"] .badge-crown svg {
+  color: #fbbf24 !important;
+  fill: #fbbf24 !important;
+}
+
+/* Subwindows & Modals match the exact Crimson Gloss gradient */
+html[data-theme="crimson-gloss"] .standalone-window .settings-modal-window,
+html[data-theme="crimson-gloss"] .standalone-window .playlists-modal-window,
+html[data-theme="crimson-gloss"] .standalone-window .plugin-host-window,
+html[data-theme="crimson-gloss"] .standalone-window .eq-modal,
+html[data-theme="crimson-gloss"] .standalone-window .tag-modal,
+html[data-theme="crimson-gloss"] .standalone-window .folder-nav-dialog,
+html[data-theme="crimson-gloss"] .library-window-container {
+  background: transparent !important;
+}
+
+html[data-theme="crimson-gloss"] .settings-content,
+html[data-theme="crimson-gloss"] .settings-sidebar,
+html[data-theme="crimson-gloss"] .eq-modal-content,
+html[data-theme="crimson-gloss"] .eq-sliders-area,
+html[data-theme="crimson-gloss"] .tag-modal-body,
+html[data-theme="crimson-gloss"] .tag-modal-footer,
+html[data-theme="crimson-gloss"] .tag-cover-col,
+html[data-theme="crimson-gloss"] .tag-inputs-col,
+html[data-theme="crimson-gloss"] .playlists-modal-body,
+html[data-theme="crimson-gloss"] .playlists-modal-content,
+html[data-theme="crimson-gloss"] .playlists-sidebar,
+html[data-theme="crimson-gloss"] .folder-nav-body,
+html[data-theme="crimson-gloss"] .folder-nav-sidebar,
+html[data-theme="crimson-gloss"] .folder-nav-content,
+html[data-theme="crimson-gloss"] .folder-nav-bottom-bar,
+html[data-theme="crimson-gloss"] .folder-nav-footer,
+html[data-theme="crimson-gloss"] .library-filter-bar,
+html[data-theme="crimson-gloss"] .library-table th,
+html[data-theme="crimson-gloss"] .library-table tbody tr {
+  background: transparent !important;
 }

@@ -75,3 +75,7 @@
   background-color: var(--accent-color, #fbbf24);
   border-radius: var(--sf-radius-xs);
 }
+
+.sidebar-settings-btn {
+  display: none;
+}
