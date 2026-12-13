@@ -1714,16 +1714,18 @@ html[data-theme="monochrome-noir"] .playlist-container {
 
 html[data-theme="monochrome-noir"] .playlist-row {
   border-bottom: none;
-  border-radius: 12px;
+  border-radius: 5px !important;
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 html[data-theme="monochrome-noir"] .playlist-row:hover {
   background: rgba(255, 255, 255, 0.08);
+  border-radius: 5px !important;
 }
 
 html[data-theme="monochrome-noir"] .playlist-row.active {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 226, 230, 0.88) 100%);
+  border-radius: 5px !important;
   box-shadow: 0 6px 20px rgba(255, 255, 255, 0.14), inset 0 1px 0 #ffffff;
 }
 
@@ -1740,7 +1742,16 @@ html[data-theme="monochrome-noir"] .playlist-row.active .genre-pill,
 html[data-theme="monochrome-noir"] .playlist-row.active .bitrate-pill {
   background: rgba(0, 0, 0, 0.12) !important;
   color: #09090b !important;
-  border-color: rgba(0, 0, 0, 0.2) !important;
+  border: none !important;
+}
+
+html[data-theme="monochrome-noir"] .playlist-context-menu .context-menu-item:hover,
+html[data-theme="monochrome-noir"] .library-context-menu .context-menu-item:hover,
+html[data-theme="monochrome-noir"] .titlebar-sort-item:hover,
+html[data-theme="monochrome-noir"] .custom-select-option:hover,
+html[data-theme="monochrome-noir"] .tag-genre-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #09090b !important;
 }
 
 html[data-theme="monochrome-noir"] .window-cover-ambient,
@@ -2141,7 +2152,7 @@ html[data-theme="crimson-gloss"] .track-title {
 }
 
 html[data-theme="crimson-gloss"] .now-playing-panel .track-artist {
-  color: #ff85a1;
+  color: #ff4d5a;
 }
 
 /* Controls overlaid in Top-Right Hero area below Track info:
@@ -2226,6 +2237,7 @@ html[data-theme="crimson-gloss"] .sidebar {
   width: 54px;
   height: 100%;
   padding: 8px 0 4px 0;
+  gap: 12px;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -2233,13 +2245,22 @@ html[data-theme="crimson-gloss"] .sidebar {
   z-index: 2;
 }
 
+html[data-theme="crimson-gloss"] .sidebar-group {
+  gap: 12px;
+}
+
+html[data-theme="crimson-gloss"] .sidebar-spacer {
+  flex: 1;
+  min-height: 0;
+}
+
 html[data-theme="crimson-gloss"] .sidebar-divider {
   display: none;
 }
 
 html[data-theme="crimson-gloss"] .sidebar-btn {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
 }
 

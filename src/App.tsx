@@ -283,7 +283,7 @@ export const App: React.FC = () => {
       }
 
       if (reqSeq !== playlistLoadSeqRef.current) {
-        return [];
+        return null;
       }
 
       // Never re-shuffle an already shuffled playlist during background refreshes / watcher updates!
@@ -898,16 +898,25 @@ export const App: React.FC = () => {
             return;
           }
 
-          let loaded = await loadPlaylistTracks(activePlaylistKind);
+          const currentKind = activePlaylistKindRef.current;
+          let loaded: Track[] | null = null;
+          if (currentKind !== "similar") {
+            loaded = await loadPlaylistTracks(currentKind);
 
-          // If current folder/playlist became empty after root change or DB reset, switch to recently_added
-          if ((!loaded || loaded.length === 0) && activePlaylistKind !== "recently_added") {
-            setActivePlaylistKind("recently_added");
-            setActiveTab("recently_added");
-            setPlaylistTitle("Недавно добавленные");
-            invokeSaveSetting("active_playlist_kind", "recently_added");
-            invokeSaveSetting("active_playlist_title", "Недавно добавленные");
-            loaded = await loadPlaylistTracks("recently_added");
+            // If current folder/playlist became empty after root change or DB reset, switch to recently_added
+            if (
+              loaded !== null &&
+              loaded.length === 0 &&
+              currentKind !== "recently_added" &&
+              activePlaylistKindRef.current === currentKind
+            ) {
+              setActivePlaylistKind("recently_added");
+              setActiveTab("recently_added");
+              setPlaylistTitle("Недавно добавленные");
+              invokeSaveSetting("active_playlist_kind", "recently_added");
+              invokeSaveSetting("active_playlist_title", "Недавно добавленные");
+              loaded = await loadPlaylistTracks("recently_added");
+            }
           }
 
           const totalFound = payload.total_found;
