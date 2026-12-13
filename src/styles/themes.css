@@ -1645,6 +1645,7 @@ html[data-theme="monochrome-noir"] {
   --sf-tooltip-bg: rgba(24, 24, 27, 0.96);
 
   --sf-cover-shadow: 0 22px 44px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 255, 255, 0.14);
+  --sf-cover-vignette: inset 0 0 54px 18px rgba(28, 28, 31, 0.86), inset 0 0 22px 8px rgba(20, 20, 22, 0.94);
   --sf-ambient-opacity: 0.45;
   --sf-play-btn-bg: #ffffff;
   --sf-play-btn-fg: #09090b;
@@ -1840,6 +1841,7 @@ html[data-theme="monochrome-noir"] .cover-frame::after {
   content: "";
   position: absolute;
   inset: 0;
+  box-shadow: var(--sf-cover-vignette);
   background: linear-gradient(140deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 38%, transparent 55%);
   pointer-events: none;
   z-index: 3;
@@ -1912,8 +1914,18 @@ html[data-theme="monochrome-noir"] .controls-bar .volume-group {
   gap: 8px;
 }
 
+html[data-theme="monochrome-noir"] .controls-bar .ctrl-btn.repeat:not(.active),
+html[data-theme="monochrome-noir"] .controls-bar .large-heart-btn:not(.active) {
+  opacity: 0.42;
+}
+
+html[data-theme="monochrome-noir"] .controls-bar .ctrl-btn.repeat:not(.active):hover,
+html[data-theme="monochrome-noir"] .controls-bar .large-heart-btn:not(.active):hover {
+  opacity: 0.88;
+}
+
 html[data-theme="monochrome-noir"] .controls-bar .volume-slider {
-  width: 84px;
+  width: 128px;
 }
 
 /* Bottom Horizontal Navigation Dock (aligned under left column, clear of corner controls) */
