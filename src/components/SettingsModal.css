@@ -1309,15 +1309,15 @@
 /* Theme Selector Cards */
 .settings-theme-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .settings-theme-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px;
+  padding: 9px;
   background-color: var(--sf-bg-surface);
   border: 1px solid var(--sf-border-subtle);
   border-radius: var(--sf-radius-sm);
