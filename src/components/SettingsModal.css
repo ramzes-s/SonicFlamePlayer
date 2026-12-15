@@ -1338,22 +1338,10 @@
 }
 
 .settings-theme-preview {
-  height: 36px;
-  border-radius: var(--sf-radius-xs);
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
   border: 1px solid var(--sf-border-default);
-  padding: 5px;
-  display: flex;
-  gap: 4px;
-}
-
-.settings-theme-preview-surface {
-  flex: 1;
-  border-radius: var(--sf-radius-xs);
-}
-
-.settings-theme-preview-accent {
-  width: 14px;
-  border-radius: var(--sf-radius-xs);
 }
 
 .settings-theme-name {
@@ -1370,6 +1358,10 @@
   font-size: 11px;
   line-height: 1.3;
   color: var(--sf-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* App Updates UI inside SettingsModal */

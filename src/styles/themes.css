@@ -1609,6 +1609,7 @@ html[data-theme="monochrome-noir"] {
   --sf-text-on-accent: #09090b;
 
   --sf-bg-base: #09090a;
+  --sf-bg-surface: rgba(255, 255, 255, 0.05);
   --sf-bg-panel: transparent;
   --sf-bg-card: transparent;
   --sf-bg-elevated: rgba(255, 255, 255, 0.08);
@@ -2013,6 +2014,7 @@ html[data-theme="crimson-gloss"] {
   --sf-text-on-accent: #ffffff;
 
   --sf-bg-base: #140409;
+  --sf-bg-surface: rgba(245, 10, 58, 0.07);
   --sf-bg-panel: transparent;
   --sf-bg-card: transparent;
   --sf-bg-elevated: rgba(245, 10, 58, 0.12);

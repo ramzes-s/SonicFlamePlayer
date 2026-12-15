@@ -24,7 +24,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "oled-black",
     name: "OLED Black",
-    description: "Классический глубокий чёрный интерфейс со строгой геометрией",
+    description: "Глубокий чёрный интерфейс со строгой геометрией",
     scheme: "dark",
     windowBgRgb: [0, 0, 0],
     defaultAccent: "#fbbf24",
@@ -33,7 +33,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "nord-glass",
     name: "Nordic Frosted Glass",
-    description: "Тёмный сланец, мягкие скругления и полупрозрачные панели",
+    description: "Тёмный сланец и полупрозрачные стеклянные панели",
     scheme: "dark",
     windowBgRgb: [15, 20, 28],
     defaultAccent: "#88c0d0",
@@ -42,7 +42,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "daylight-studio",
     name: "Daylight Studio",
-    description: "Светлая студийная тема с тёплым бумажным фоном",
+    description: "Светлая тема с тёплым бумажным фоном",
     scheme: "light",
     windowBgRgb: [243, 241, 236],
     defaultAccent: "#d97706",
@@ -51,7 +51,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "sapphire-glass",
     name: "Sapphire Glass",
-    description: "Стеклянный синий интерфейс с блюром, мягкими градиентами и глубиной",
+    description: "Синее стекло с мягкими градиентами и глубиной",
     scheme: "dark",
     windowBgRgb: [8, 18, 36],
     defaultAccent: "#38bdf8",
@@ -60,7 +60,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "forest-ash",
     name: "Emerald & Ash",
-    description: "Глубокий изумруд и пепельный глянец с парящей капсулой навигации и витриной трека",
+    description: "Изумрудный глянец и парящая капсула навигации",
     scheme: "dark",
     windowBgRgb: [4, 28, 20],
     defaultAccent: "#10b981",
@@ -69,7 +69,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "milk-blush",
     name: "Milk & Blush",
-    description: "Воздушный молочно-розовый градиент с блюром, горизонтальной сценой и бесшовным дизайном",
+    description: "Молочно-розовый градиент и бесшовный дизайн",
     scheme: "light",
     windowBgRgb: [252, 243, 246],
     defaultAccent: "#e06c8e",
@@ -78,7 +78,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "monochrome-noir",
     name: "Monochrome Noir",
-    description: "Принудительный чёрно-белый глянец: плейлист слева, визуализация над обложкой, док снизу",
+    description: "Чёрно-белый глянец и нижний док",
     scheme: "dark",
     windowBgRgb: [10, 10, 12],
     defaultAccent: "#ffffff",
@@ -87,7 +87,7 @@ export const THEME_REGISTRY: ThemeDefinition[] = [
   {
     id: "crimson-gloss",
     name: "Crimson Gloss",
-    description: "Тёмный глянцевый градиент #f50a3a без рамок: Hero-сцена сверху и широкий плейлист снизу",
+    description: "Тёмный малиновый глянец с Hero-сценой сверху",
     scheme: "dark",
     windowBgRgb: [16, 4, 8],
     defaultAccent: "#f50a3a",

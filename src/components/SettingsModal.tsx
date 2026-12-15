@@ -1218,17 +1218,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     >
                       <div
                         className="settings-theme-preview"
-                        style={{ backgroundColor: theme.previewColors[0] }}
-                      >
-                        <span
-                          className="settings-theme-preview-surface"
-                          style={{ backgroundColor: theme.previewColors[1] }}
-                        />
-                        <span
-                          className="settings-theme-preview-accent"
-                          style={{ backgroundColor: theme.previewColors[2] }}
-                        />
-                      </div>
+                        style={{
+                          background: `linear-gradient(90deg, ${theme.previewColors[0]} 0%, ${theme.previewColors[2]} 100%)`,
+                        }}
+                      />
                       <span className="settings-theme-name">{theme.name}</span>
                       <span className="settings-theme-desc">{theme.description}</span>
                     </button>
