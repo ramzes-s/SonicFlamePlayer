@@ -215,11 +215,11 @@ export const MiniPlayerWidget: React.FC = () => {
       </button>
 
       {/* Track info (center, draggable) */}
-      <div className="mini-info-col" data-tauri-drag-region>
-        <div className="mini-artist-text" data-tauri-drag-region>
+      <div className="mini-info-col">
+        <div className="mini-artist-text">
           {artist}
         </div>
-        <div className="mini-title-text" data-tauri-drag-region>
+        <div className="mini-title-text">
           {title}
         </div>
       </div>
