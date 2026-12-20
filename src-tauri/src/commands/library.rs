@@ -235,7 +235,9 @@ pub fn start_background_scan_cmd(
                                 silent_if_unchanged: silent,
                             },
                         );
-                        let _ = app.emit("library-updated", ());
+                        if !(silent && summary.updated == 0 && summary.removed == 0) {
+                            let _ = app.emit("library-updated", ());
+                        }
                     }
                 }
                 Err(err) => {

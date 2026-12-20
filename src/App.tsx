@@ -682,6 +682,7 @@ export const App: React.FC = () => {
               ? "all"
               : rawSavedKind;
           setActivePlaylistKind(savedKind);
+          activePlaylistKindRef.current = savedKind;
           if (savedKind !== rawSavedKind) {
             invokeSaveSetting("active_playlist_kind", savedKind);
           }
@@ -851,6 +852,7 @@ export const App: React.FC = () => {
 
   // Listen to file watcher and scan completion events from Rust backend
   useEffect(() => {
+    let cancelled = false;
     let unlistenUpdated: (() => void) | undefined;
     let unlistenChanged: (() => void) | undefined;
     let unlistenProgress: (() => void) | undefined;
@@ -858,21 +860,34 @@ export const App: React.FC = () => {
     let unlistenError: (() => void) | undefined;
     let unlistenReset: (() => void) | undefined;
 
+    const refreshActivePlaylist = () => {
+      if (!isSessionRestoredRef.current) return;
+      const currentKind = activePlaylistKindRef.current;
+      if (currentKind === "similar" || currentKind === "single") return;
+      loadPlaylistTracksRef.current(currentKind);
+    };
+
     (async () => {
       try {
-        unlistenReset = await listen("library-reset", () => {
+        const uReset = await listen("library-reset", () => {
           setTracks([]);
         });
+        if (cancelled) { uReset(); return; }
+        unlistenReset = uReset;
 
-        unlistenUpdated = await listen("library-updated", () => {
-          loadPlaylistTracks(activePlaylistKind);
+        const uUpdated = await listen("library-updated", () => {
+          refreshActivePlaylist();
         });
+        if (cancelled) { uUpdated(); return; }
+        unlistenUpdated = uUpdated;
 
-        unlistenChanged = await listen("library-changed", () => {
-          loadPlaylistTracks(activePlaylistKind);
+        const uChanged = await listen("library-changed", () => {
+          refreshActivePlaylist();
         });
+        if (cancelled) { uChanged(); return; }
+        unlistenChanged = uChanged;
 
-        unlistenProgress = await listen<ScanProgressPayload>("scan-progress", (event) => {
+        const uProgress = await listen<ScanProgressPayload>("scan-progress", (event) => {
           const p = event.payload;
           if (!p || p.phase === "finished" || p.is_startup) {
             setBgScanProgress(null);
@@ -880,13 +895,17 @@ export const App: React.FC = () => {
             setBgScanProgress(p);
           }
         });
+        if (cancelled) { uProgress(); return; }
+        unlistenProgress = uProgress;
 
-        unlistenError = await listen<string>("scan-error", (event) => {
+        const uError = await listen<string>("scan-error", (event) => {
           setBgScanProgress(null);
           showToast(`Ошибка сканирования: ${event.payload || "неизвестная ошибка"}`, "error");
         });
+        if (cancelled) { uError(); return; }
+        unlistenError = uError;
 
-        unlistenCompleted = await listen<any>("scan-completed", async (event) => {
+        const uCompleted = await listen<any>("scan-completed", async (event) => {
           setBgScanProgress(null);
           setIsFirstLaunchOpen(false);
           const payload = event?.payload || {};
@@ -898,10 +917,14 @@ export const App: React.FC = () => {
             return;
           }
 
+          if (!isSessionRestoredRef.current) {
+            return;
+          }
+
           const currentKind = activePlaylistKindRef.current;
           let loaded: Track[] | null = null;
-          if (currentKind !== "similar") {
-            loaded = await loadPlaylistTracks(currentKind);
+          if (currentKind !== "similar" && currentKind !== "single") {
+            loaded = await loadPlaylistTracksRef.current(currentKind);
 
             // If current folder/playlist became empty after root change or DB reset, switch to recently_added
             if (
@@ -911,11 +934,12 @@ export const App: React.FC = () => {
               activePlaylistKindRef.current === currentKind
             ) {
               setActivePlaylistKind("recently_added");
+              activePlaylistKindRef.current = "recently_added";
               setActiveTab("recently_added");
               setPlaylistTitle("Недавно добавленные");
               invokeSaveSetting("active_playlist_kind", "recently_added");
               invokeSaveSetting("active_playlist_title", "Недавно добавленные");
-              loaded = await loadPlaylistTracks("recently_added");
+              loaded = await loadPlaylistTracksRef.current("recently_added");
             }
           }
 
@@ -941,12 +965,15 @@ export const App: React.FC = () => {
             invokeAnalyzeLibraryBatch(50);
           }, 1000);
         });
+        if (cancelled) { uCompleted(); return; }
+        unlistenCompleted = uCompleted;
       } catch (err) {
         console.warn("Event listen not available:", err);
       }
     })();
 
     return () => {
+      cancelled = true;
       if (unlistenReset) unlistenReset();
       if (unlistenUpdated) unlistenUpdated();
       if (unlistenChanged) unlistenChanged();
@@ -954,7 +981,7 @@ export const App: React.FC = () => {
       if (unlistenCompleted) unlistenCompleted();
       if (unlistenError) unlistenError();
     };
-  }, [activePlaylistKind, loadPlaylistTracks, showToast, showTitleBarSyncNotice]);
+  }, [showToast, showTitleBarSyncNotice]);
 
   // Auto-EQ by first genre: applies explicit mapping if present, otherwise restores the default preset
   const applyAutoGenreEq = useCallback((genres?: string[] | null) => {
