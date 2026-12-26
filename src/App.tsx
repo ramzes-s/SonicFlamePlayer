@@ -1662,13 +1662,14 @@ export const App: React.FC = () => {
   };
 
   const handleTrackDeletedByPath = (filePath: string) => {
-    const idx = tracks.findIndex((t) => t.filePath === filePath);
-    const nextTracks = tracks.filter((t) => t.filePath !== filePath);
+    const currentTracks = tracksRef.current;
+    const idx = currentTracks.findIndex((t) => t.filePath === filePath);
+    const nextTracks = currentTracks.filter((t) => t.filePath !== filePath);
     tracksRef.current = nextTracks;
     setTracks(nextTracks);
-    if (currentTrack?.filePath === filePath && nextTracks.length > 0) {
+    if (currentTrackRef.current?.filePath === filePath && nextTracks.length > 0) {
       const nextIdx = idx >= 0 ? idx % nextTracks.length : 0;
-      handleSelectTrack(nextTracks[nextIdx], true);
+      handleSelectTrackRef.current(nextTracks[nextIdx], true);
     }
   };
 
@@ -1676,7 +1677,7 @@ export const App: React.FC = () => {
     setTracks((prev) =>
       prev.map((t) => (t.filePath === oldPath ? { ...t, filePath: newPath } : t))
     );
-    if (currentTrack?.filePath === oldPath) {
+    if (currentTrackRef.current?.filePath === oldPath) {
       setCurrentTrack((prev) => (prev ? { ...prev, filePath: newPath } : null));
     }
     setTagEditorFilePath((prev) => (prev === oldPath ? newPath : prev));

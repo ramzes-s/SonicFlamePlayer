@@ -20,9 +20,9 @@ html[data-theme="nord-glass"] {
   --sf-settings-sidebar-bg: rgba(16, 23, 34, 0.58);
 
   --sf-text-primary: #eceff4;
-  --sf-text-secondary: #b8c2d1;
-  --sf-text-muted: #8492a8;
-  --sf-text-dim: #5d6b82;
+  --sf-text-secondary: rgba(255, 255, 255, 0.66);
+  --sf-text-muted: rgba(255, 255, 255, 0.44);
+  --sf-text-dim: rgba(255, 255, 255, 0.26);
   --sf-text-danger: #fca5a5;
   --sf-text-success: #a3be8c;
 
